@@ -41,6 +41,7 @@ For now, only the option =--no-connection= is defined in order enforce the loadi
 
   ;; If required, start profiler
   (when (member "--start-profiler" command-line-args)
+    (setq use-package-compute-statistics t) ; then M-x use-package-report
     (profiler-start 'cpu))
 
   (when (member "--debug-init" command-line-args)
@@ -212,10 +213,19 @@ Some default values related to emacs' core behaviour, like the garbage collector
   ;; Silence!!!!!!
   (setq save-abbrevs 'silently
         ad-redefinition-action 'accept
-
-        ;; Garbage collection (see https://github.com/jethrokuan/.emacs.d/blob/master/config.org)
-        gc-cons-threshold 100000000
         large-file-warning-threshold 100000000)
+
+  ;; Runtime performance
+  (setq read-process-output-max (* 4 1024 1024) ; eglot, mu4e, elfeed...
+        process-adaptive-read-buffering nil
+        fast-but-imprecise-scrolling t
+        redisplay-skip-fontification-on-input t
+        inhibit-compacting-font-caches t
+        bidi-inhibit-bpa t)
+
+  ;; Only left-to-right languages are used, skip the bidi reordering
+  (setq-default bidi-display-reordering 'left-to-right
+                bidi-paragraph-direction 'left-to-right)
 #+end_src
 
 *** DONE Dealing with tangling this file
@@ -289,6 +299,7 @@ The specification respects the following syntax:
 #+begin_src emacs-lisp
   (use-package use-package-tags
     :ensure (:wait t :protocol ssh :type git :host github :repo "seblemaguer/use-package-tags")
+    :demand t
     :config
     (when no-connection
         (setq use-package-tags-default-tag-list '("!CONNECTED")))
@@ -313,11 +324,13 @@ While alternatives exist, I find this combination more straightforward and clean
 
 #+begin_src emacs-lisp
   (use-package pretty-hydra
-    :tags CORE)
+    :tags CORE
+    :demand t)
 
   (use-package major-mode-hydra
-    :demand t
-    :tags CORE)
+    :ensure (:wait t)
+    :tags CORE
+    :demand t)
 #+end_src
 
 *** DONE "on"
@@ -337,8 +350,8 @@ The following hooks are provided by the package:
 
 #+begin_src emacs-lisp
   (use-package on
-    :ensure (:wait t)
-    :tags CORE)
+    :tags CORE
+    :demand t)
 #+end_src
 
 *** DONE Transient
@@ -348,7 +361,8 @@ CLOSED: [2025-08-16 Sat 15:11]
 :END:
 #+begin_src emacs-lisp
   (use-package transient
-    :tags CORE)
+    :tags CORE
+    :demand t)
 #+end_src
 
 *** DONE Documentation
@@ -437,7 +451,7 @@ the upstream has some priority issues with ERC; I would like to ignore some even
     :tags CORE NOTIFICATION)
 
   (use-package sauron
-    :ensure (:wait t :protocol ssh :type git :host github :repo "seblemaguer/sauron" :branch "functional")
+    :ensure (:protocol ssh :type git :host github :repo "seblemaguer/sauron" :branch "functional")
     :tags CORE NOTIFICATION
     :commands (sauron-start-hidden sauron-add-event)
 
@@ -627,6 +641,7 @@ Minibuffer configuration part. Nothing really outstanding, just the classical st
 #+begin_src emacs-lisp
   (use-builtin minibuffer
     :tags CORE MINIBUFFER
+    :demand t
     ;; :hook
     ;; (eval-expression-minibuffer-setup .  #'eldoc-mode)
     :config
@@ -654,12 +669,12 @@ I also use buffer-terminator to avoid the explosion of opened buffers (which are
     :tags CORE
     :custom
     (buffer-terminator-verbose nil)
-    :config
-    (buffer-terminator-mode 1))
+    :hook (on-first-buffer . buffer-terminator-mode))
 
   (use-package vlf-setup
     :ensure  vlf
     :tags CORE
+    :demand t
     :init (setq vlf-application 'dont-ask))
 
   (use-package bufferfile
@@ -686,26 +701,12 @@ Finally, =ddp= is used to supper query-based search in the buffer (this depends 
 #+transclude: [[file:keytable_summary.org::float-narrow-indirect-entry-keybindings]]
 
 #+begin_src emacs-lisp
-  (use-package fast-scroll
-    :tags CORE NAVIGATION
-    :hook
-    (fast-scroll-start      . (lambda ()
-                                (setq my/flycheck-was-on (bound-and-true-p flycheck-mode))
-                                (when my/flycheck-was-on (flycheck-mode -1))))
-    (fast-scroll-end        . (lambda () (when my/flycheck-was-on (flycheck-mode 1))))
-
-    :config
-    (defvar-local my/flycheck-was-on nil)
-    (fast-scroll-config)
-    (fast-scroll-mode 1))
-
   (use-package ultra-scroll
     :tags CORE NAVIGATION
     :init
     (setq scroll-conservatively 3 ; or whatever value you prefer, since v0.4
           scroll-margin 0)        ; important: scroll-margin>0 not yet supported
-    :config
-    (ultra-scroll-mode 1))
+    :hook (on-first-input . ultra-scroll-mode ))
 
   (use-package goto-last-point
     ;; NOTE: the original repo is a pain to access with ssh, using the emacsmirror
@@ -764,7 +765,7 @@ Finally, =ddp= is used to supper query-based search in the buffer (this depends 
 
   (use-package speedrect
     :tags CORE NAVIGATION
-    :config (speedrect-mode))
+    :hook (on-first-input . speedrect-mode))
 
   (use-package locs-and-refs
     :tags CORE NAVIGATION
@@ -861,9 +862,7 @@ CLOSED: [2022-07-25 Mon 07:41]
     :tags CORE SAVE
     :custom
     (super-save-auto-save-when-idle t)
-
-    :config
-    (super-save-mode +1))
+    :hook (on-first-file . super-save-mode))
 #+end_src
 
 *** DONE Backuping bits
@@ -872,7 +871,7 @@ CLOSED: [2021-01-03 Sun 11:33]
 :ID:       5a746626-9d25-4135-ae9b-c0414062ef28
 :END:
 This the global backup configuration. For that I adapted a little bit the wonderful
-snapshot-timemachine package.
+=snapshot-timemachine= package.
 
 #+begin_src emacs-lisp
   (defun my-make-backup-file-name (FILE)
@@ -967,8 +966,7 @@ snapshot-timemachine package.
 
   (use-package snapshot-timemachine
     :tags CORE SESSION BACKUP
-    :init
-
+    :commands (snapshot-timemachine snapshot-timeline)
     :config
 
     (defun snapshot-timemachine-backup-finder (file)
@@ -1027,6 +1025,7 @@ There are some files which are not desired to be backed up. This part goal is to
 
   (use-package auto-minor-mode
     :tags CORE SESSION MINOR
+    :demand t
     :config
     (add-to-list 'auto-minor-mode-alist '("\\.git/.*\\'" . sensitive-mode))
     (add-to-list 'auto-minor-mode-alist '("emacs\\.d/.*\\'" . sensitive-mode))
@@ -1047,6 +1046,7 @@ To do so, I am using the package =saveplace=
 #+begin_src emacs-lisp
   (use-builtin saveplace
     :tags CORE SESSION
+    :demand t
     :init
     (setq save-place-file (format "%s/saveplace" user-emacs-directory))
     :config
@@ -1079,12 +1079,12 @@ Then, it defines the fundamentals of the GTD pipeline by adding some TODO keywor
 #+transclude: [[file:keytable_summary.org::org-effort-keybindings]]
 
 #+begin_src emacs-lisp
-  (use-package org
+  (use-builtin org
     :ensure nil
     :tags ORG
     :hook
     (org-after-todo-statistics . org-summary-todo)
-    (before-save . org-agenda-generate-id)
+    (org-mode . org-install-save-hooks)
     (org-after-todo-state-change . toggle-ordered-tag)
 
     :bind (:map org-mode-map (
@@ -1094,6 +1094,10 @@ Then, it defines the fundamentals of the GTD pipeline by adding some TODO keywor
 
     :init
     (add-to-list 'safe-local-variable-values '(org-latex-reference-command . "\\cref{%s}"))
+    (defun org-install-save-hooks ()
+      "Generate agenda IDs on save, buffer-locally (a global `before-save-hook'
+  entry used to load Org on the first save of *any* file)."
+      (add-hook 'before-save-hook #'org-agenda-generate-id nil t))
     (defun toggle-ordered-tag ()
       "Helper to toggle the \"ordered\" tag when the \"ORDERED\" todo state is activated."
       (let* ((tags (org-get-tags nil t)))
@@ -1327,6 +1331,8 @@ Combined with =org-superstar=, this leads to the ultimate org-mode list manageme
 
   (use-package org-bulletproof
     :tags ORG HELPER
+    :after org
+    :demand t
     :config
     (global-org-bulletproof-mode +1))
 #+end_src
@@ -1348,21 +1354,28 @@ This section provides the configuration for babel by first configuring jupyter.
     (add-to-list 'org-src-lang-modes '("plantuml" . plantuml))
     (add-to-list 'org-src-lang-modes '("dot"      . graphviz-dot))
 
-    ;; Define the list of languages to load
+    ;; Only load the cheap/common languages eagerly...
     (org-babel-do-load-languages 'org-babel-load-languages
                                  '((emacs-lisp . t)
-                                   (dot        . t)
-                                   (ditaa      . t)
-                                   (R          . t)
-                                   (ruby       . t)
-                                   (gnuplot    . t)
-                                   (clojure    . t)
-                                   (shell      . t)
-                                   (ledger     . t)
-                                   (org        . t)
-                                   (plantuml   . t)
-                                   (latex      . t)
-                                   (python     . t)))          ; must be last
+                                   (shell      . t)))
+
+    ;; ... and load the other ob-* libraries (dot, ditaa, R, ruby, gnuplot,
+    ;; clojure, ledger, org, plantuml, latex, python, d2, ...) the first time a
+    ;; block of that language is executed.
+    (defvar my/org-babel-lang-features
+      '(("sh" . shell) ("bash" . shell) ("zsh" . shell)
+        ("elisp" . emacs-lisp))
+      "Source block languages whose ob-* library has a different name.")
+
+    (defun my/org-babel-lazy-load (&optional _arg info &rest _)
+      "Require the ob-* library needed by the block described by INFO."
+      (when-let* ((lang (car (or info (org-babel-get-src-block-info 'no-eval))))
+                  (feat (or (cdr (assoc lang my/org-babel-lang-features))
+                            (intern lang))))
+        (unless (assq feat org-babel-load-languages)
+          (when (require (intern (format "ob-%s" feat)) nil t)
+            (add-to-list 'org-babel-load-languages (cons feat t) t)))))
+    (advice-add 'org-babel-execute-src-block :before #'my/org-babel-lazy-load)
 
     ;; Predefine header considering
     (setq org-babel-default-header-args:sh      '((:results . "output replace"))
@@ -1376,7 +1389,7 @@ This section provides the configuration for babel by first configuring jupyter.
           org-ditaa-jar-path "/usr/share/ditaa/ditaa.jar"))
 
   (use-package corg
-    :tags
+    :tags ORG
     :hook (org-mode . corg-setup))
 #+end_src
 
@@ -1394,7 +1407,12 @@ To fix this, =org-unique-id= aims to provide an equivalent to the "auctex/reftex
     :ensure (org-unique-id :type git
                              :host github
                              :repo "Phundrak/org-unique-id")
-    :init (add-hook 'before-save-hook #'org-unique-id-maybe))
+    :demand t
+    :hook (org-mode . my/org-unique-id-local-hook)
+    :preface
+    (defun my/org-unique-id-local-hook ()
+      "Run `org-unique-id-maybe' on save, in Org buffers only."
+      (add-hook 'before-save-hook #'org-unique-id-maybe nil t)))
 #+end_src
 
 *** DONE Checklist
@@ -1487,6 +1505,8 @@ This part contains some extra configurations which allows to write clean org doc
 #+begin_src emacs-lisp
   (use-builtin ox-extra
     :tags ORG
+    :after ox
+    :demand t
     :config
     (ox-extras-activate '(ignore-headlines latex-header-blocks)))
 #+end_src
@@ -1533,11 +1553,15 @@ We also defines additional link to support audios and videos.
     (add-to-list 'org-file-apps '("\\.x?html?\\'" . "helium %s")))
 
   (use-package org-re-reveal
-    :tags ORG)
+    :tags ORG
+    :after ox
+    :demand t)
 
   (use-package org-re-reveal-citeproc
     :tags ORG
-    :init
+    :after ox
+    :demand t
+    :config
     (add-to-list 'org-export-filter-paragraph-functions
                  #'org-re-reveal-citeproc-filter-cite))
 #+end_src
@@ -1609,6 +1633,8 @@ Therefore, we have to modify the call to the =latexmk= command (which is therefo
 
   (use-builtin ox-beamer
     :tags ORG LATEX
+    :after ox
+    :demand t
     :config
     (defun my-beamer-bold (contents backend info)
       (when (eq backend 'beamer)
@@ -1640,7 +1666,8 @@ Therefore, I use the package =ox-gfm=
   (use-package ox-gfm
     :ensure (:version (lambda (_) "1.0"))
     :tags ORG
-    :after ox)
+    :after ox
+    :demand t)
 #+end_src
 
 *** DONE SSH
@@ -1652,8 +1679,9 @@ There is also a nice way to have the SSH config file using org-mode and then exp
 
 #+begin_src emacs-lisp
   (use-package ox-ssh
-      :tags ORG SSH
-      :after ox)
+    :tags ORG SSH
+    :after ox
+    :demand t)
 #+end_src
 
 ** DONE Accessing
@@ -1672,7 +1700,8 @@ This package is mainly use to bookmark webpages from the web browser.
     :commands (org-ql-search org-ql-view org-ql-view-recent-items))
 
   (use-builtin org-protocol
-    :tags ORG)
+    :tags ORG
+    :defer 5)
 
 #+end_src
 
@@ -1694,6 +1723,8 @@ I also use capturing mechanism to save recipes and some interesting websites.
     :tags ORG CAPTURE DESKTOP
     :if (file-directory-p cloud-org-root-dir)
     :commands (org-capture)
+    :after doct
+    :demand t
     :config
     (setq org-capture-templates
           (doct `(
@@ -1950,6 +1981,8 @@ The only important bits are:
 
   (use-package suomalainen-kalenteri
     :tags DIARY USER CONNECTED
+    :after calendar
+    :demand t
     :config
     (setq calendar-holidays suomalainen-kalenteri)) ;; FIXME: should be more flexible than this
 #+end_src
@@ -1960,9 +1993,9 @@ CLOSED: [2026-09-01 Tue 13:52]
   (use-package org-habit-ng
     :tags ORG USER
     :after org
-    :init
-    (add-to-list 'org-modules 'org-habit)
+    :demand t
     :config
+    (add-to-list 'org-modules 'org-habit)
     (org-habit-ng-mode 1))
 #+END_SRC
 
@@ -1977,6 +2010,8 @@ As I have my own way of being organized, I redefined completely the groups.
 #+begin_src emacs-lisp
   (use-package org-super-agenda
     :tags ORG
+    :after org-agenda
+    :demand t
     :config
     ;;
     (org-super-agenda-mode t)
@@ -2069,6 +2104,7 @@ This is convenient as it provides a way to understand what the content should be
   (use-builtin org-crypt
     :tags CORE ENCRYPTION
     :after org
+    :demand t
     :config
     (org-crypt-use-before-save-magic))
 #+end_src
@@ -2163,14 +2199,14 @@ This is why I use this configuration.
     :config
     (setq org-archive-default-command 'org-archive-subtree)
 
-    (defun org-archive-fix-hierarchy-subtree ()
-      ""
+    (defun org-archive-fix-hierarchy-subtree (orig-fn &rest args)
+      "Archive with ORIG-FN, then rebuild the outline path in the archive file."
       (let* ((fix-archive-p (and (not current-prefix-arg)
                                  (not (use-region-p))))
              (afile  (car (org-archive--compute-location
                            (or (org-entry-get nil "ARCHIVE" 'inherit) org-archive-location))))
              (buffer (or (find-buffer-visiting afile) (find-file-noselect afile))))
-        ad-do-it
+        (apply ori-fn args)
         (when fix-archive-p
           (with-current-buffer buffer
             (goto-char (point-max))
@@ -2265,6 +2301,7 @@ Configuration remains minimal for now
     :tags ORG
     :diminish
     :after org
+    :demand t
     :config
     (org-edna-mode))
 #+end_src
@@ -2441,6 +2478,7 @@ I use =pdfgrep= to be able to search inside the pdf document.
   (when (executable-find "pdfgrep")
     (use-package pdfgrep
       :tags DOCUMENT DESKTOP
+      :commands (pdfgrep)
       :config
       (pdfgrep-mode)))
 #+end_src
@@ -2539,13 +2577,12 @@ In this section, the global note taking part is configured. It relies on =vulpea
   TODO entries marked as done are ignored, meaning the this
   function returns nil if current buffer contains only completed
   tasks."
-      (org-element-map                          ; (2)
-          (org-element-parse-buffer 'headline) ; (1)
-          'headline
-        (lambda (h)
-          (eq (org-element-property :todo-type h)
-              'todo))
-        nil 'first-match))                     ; (3)
+      ;; A regexp scan is much cheaper than parsing the whole buffer with
+      ;; `org-element-parse-buffer' on every (super-)save.
+     (save-excursion
+       (goto-char (point-min))
+       (let ((case-fold-search nil))
+         (re-search-forward org-not-done-heading-regexp nil t))))
 
     ;; Refine the tag management
     (defun vulpea-buffer-p ()
@@ -2577,9 +2614,7 @@ In this section, the global note taking part is configured. It relies on =vulpea
 
     (defun my/vocab-highlight-maybe ()
       (when (member org-highlight-translation-tag (vulpea-buffer-tags-get))
-        (org-highlight-translation-mode 1)))
-
-    (add-hook 'org-mode-hook #'my/vocab-highlight-maybe))
+        (org-highlight-translation-mode 1))))
 
   (use-package vulpea-ui
     :tags ORG USER )
@@ -2587,11 +2622,12 @@ In this section, the global note taking part is configured. It relies on =vulpea
   (use-package vulpea-agenda
     :ensure (:protocol ssh :type git :host github :repo "darcamo/vulpea-agenda")
     :tags ORG USER
+    :after org-agenda
+    :demand t
     :custom
     (vulpea-agenda-tags '("agenda" "project"))
-    :init
-    (vulpea-agenda-mode)
     :config
+    (vulpea-agenda-mode)
     (add-to-list 'org-tags-exclude-from-inheritance "project"))
 
   (use-package vulpea-capf
@@ -2671,6 +2707,8 @@ CLOSED: [2022-02-10 Thu 07:09]
   (use-package org-ref
     :tags BIBLIOGRAPHY ORG USER
     :if (file-directory-p cloud-org-root-dir)
+    :after org
+    :demand t
     :config
     (setq bibtex-completion-bibliography slm~bib-files
           bibtex-completion-library-path slm~pdf-root-dir
@@ -2722,6 +2760,7 @@ CLOSED: [2022-02-10 Thu 07:10]
 
   (use-package citar-vulpea
     :tags BIBLIOGRAPHY USER ORG
+    :commands (generate-bibliography-entry)
     :config
     (defun generate-bibliography-entry ()
       "Generate an org mode bibliography entry."
@@ -2777,10 +2816,11 @@ As I tend to read using a remarkable, I also added a helper to transfer the arti
 #+begin_src emacs-lisp
   (use-package org-noter
     :tags BIBLIOGRAPHY USER ORG DESKTOP
-    :after (:any org pdf-view)
+    :commands (org-noter norg-noter-transfert-to-rm org)
     :custom
     (org-noter-doc-split-fraction '(0.7 . 0.3))
 
+    :config
     (defun org-noter-transfer-to-rm ()
       "Import the PDF associated with the current Org mode node to remarkable."
       (interactive)
@@ -2989,6 +3029,7 @@ CLOSED: [2021-01-03 Sun 17:42]
                    :repo "https://code.bsdgeek.org/adam/corfu-candidate-overlay"
                    :files (:defaults "*.el"))
     :after corfu
+    :demand t
     :config
     ;; enable corfu-candidate-overlay mode globally
     ;; this relies on having corfu-auto set to nil
@@ -3178,6 +3219,7 @@ It is a nice extension to =Vertico= which brings to functionalities close to the
   (use-package consult-vulpea
     :tags COMPLETION ORG
     :after (:all consult vulpea)
+    :demand t
     :config
     (consult-vulpea-mode 1))
 #+end_src
@@ -3206,12 +3248,15 @@ Finally, my own snippets are stored in the directory =~/.emacs.d/third_parties/s
 #+begin_src emacs-lisp
   (use-package yasnippet
     :tags COMPLETION
-    :init
-    (yas-global-mode 1))
+    :hook ((prog-mode text-mode conf-mode snippet-mode) . yas-minor-mode)
+    :config
+    (yas-reload-all))
 
   ;; Load snippets
   (use-package yasnippet-snippets
     :tags COMPLETION
+    :after yasnippet
+    :demand t
     :config
 
     ;; Add third parties snippets
@@ -3232,6 +3277,7 @@ Finally, my own snippets are stored in the directory =~/.emacs.d/third_parties/s
   (use-package yasnippet-capf
     :tags COMPLETION
     :after cape
+    :demand t
     :config
     (add-to-list 'completion-at-point-functions #'yasnippet-capf))
 #+end_src
@@ -3248,6 +3294,7 @@ file type dedicated templates. The templates are available in =~/.emacs.d/third_
   (use-package yatemplate
     :tags COMPLETION
     :after yasnippet
+    :demand t
     :config
 
     ;; Define template directory
@@ -3327,6 +3374,11 @@ The keybindings are defined as part of the terminal/shell sections.
          <<hydra-keybindings-gen(table=start-term-hydra-keybindings)>>
     )))
 
+    :commands (popper-toggle)
+    :hook
+    (on-first-input . popper-mode)
+    (on-first-input . popper-echo-mode)
+
     :init
     (setq popper-reference-buffers
           '("\\*Messages\\*"
@@ -3336,9 +3388,7 @@ The keybindings are defined as part of the terminal/shell sections.
             compilation-mode
             "^\\*vterm.*\\*$"  vterm-mode
             comint-mode
-            prodigy-mode))
-    (popper-mode +1)
-    (popper-echo-mode +1))
+            prodigy-mode)))
 #+end_src
 
 ** DONE Autoscratch
@@ -3352,7 +3402,8 @@ It is really convenient for quick note taking.
 #+begin_src emacs-lisp
   (use-package autoscratch
     :tags HELPERS
-    :config
+    :commands (autoscratch-mode)
+    :init
     (setq initial-major-mode 'autoscratch-mode))
 #+end_src
 
@@ -3385,6 +3436,7 @@ CLOSED: [2023-10-27 Fri 09:19]
 
 #+begin_src emacs-lisp
   (use-package imenu-list
+    :commands (my/imenu-list-smart-toggle my/imenu-list-jump-to-window)
     :config
 
     (defun my/imenu-list-jump-to-window ()
@@ -3525,7 +3577,7 @@ For language specific configurations, it is done in the language configuration p
                                                    "README*" "*-pkg.el"))
               :version (lambda (_) "1.9.0"))
     :tags CORE IDE
-
+    :hook (on-first-buffer . global-hl-todo-mode)
     :init
     (defun fic-view-listing ()
       "Use occur to list related FIXME keywords"
@@ -3536,9 +3588,7 @@ For language specific configurations, it is done in the language configuration p
             ("TO DO"  . "#FF0000")
             ("FIXME"  . "#FF0000")
             ("NOTE"   . "#A020F0")
-            ("BUG"    . "#FF4500")))
-    :config
-    (global-hl-todo-mode))
+            ("BUG"    . "#FF4500"))))
 #+end_src
 
 ** DONE Formatting
@@ -3817,8 +3867,10 @@ CLOSED: [2021-01-03 Sun 21:28]
   (use-package mason
     :ensure (:host github :repo "deirn/mason.el")
     :tags IDE PROGRAMMING CONNECTED
-    :config
-    (mason-ensure))
+    :commands (mason-ensure mason-install mason-manager)
+    :init
+    ;; Only set mason up once a language server is actually needed
+    (with-eval-after-load 'eglot (mason-ensure)))
 
   (use-package flyover
     :tags IDE PROGRAMMING
@@ -3870,8 +3922,7 @@ This package is in its early stage so more configuration will be required for fu
     :ensure (dape :type git :host github :repo "svaante/dape")
     :defer t
     :hook
-    (kill-emacs . dape-breakpoint-save)
-    (elpaca-after-init . dape-breakpoint-load)
+    (kill-emacs . (lambda () (when (featurep 'dape) (dape-breakpoint-save))))
 
     :bind (
       :map dape-global-map
@@ -3879,6 +3930,8 @@ This package is in its early stage so more configuration will be required for fu
     )
 
     :config
+    (dape-breakpoint-load)
+
     ;; Info buffers to the right
     (setq dape-buffer-window-arrangement 'right)
 
@@ -4056,6 +4109,7 @@ For python binary files, I tend to prefer the use of the hdf5 format.
   (use-package hdf5-viewer
     :ensure (hdf5-viewer :type git :host github :repo "hdf5-viewer/hdf5-viewer")
     :tags PROGRAMMING DATA
+    :defer 3
     :config
     (hdf5-viewer-find-file-mode t))
 #+END_SRC
@@ -4601,11 +4655,7 @@ Therefore, in this section, I add the support of =graphviz-dot-mode= and =d2-mod
     :mode ("\\.d2\\'"))
 
   (use-package ob-d2
-    :tags PROGRAMMING ORG PLOTTING
-    :init
-    (org-babel-do-load-languages
-     'org-babel-load-languages
-     '((d2 . t))))
+    :tags PROGRAMMING ORG PLOTTING)
 #+end_src
 
 *** DONE Web
@@ -4668,6 +4718,7 @@ CLOSED: [2025-03-02 Sun 21:15]
   (use-package qml-ts-mode
     :tags PROGRAMMING UI
     :ensure (qml-ts-mode :type git :host github :repo "xhcoding/qml-ts-mode")
+    :mode "\\.qml\\'"
     :when (treesit-p)
     :config
     (treesit-install-and-remap 'qmljs
@@ -4733,7 +4784,8 @@ using the ~enquote~ command to do some quotation in latex and prepare a proper p
                       "--with-packagedatadir=$PWD/"
                       "--with-lispdir=$PWD/tex-site.el")
                      ("make"))
-                   :version (lambda (_) (require 'auctex) AUCTeX-version)))
+                   :version (lambda (_) (require 'auctex) AUCTeX-version))
+    :demand t)
 
   (use-builtin tex
     :tags WRITING LATEX
@@ -4856,6 +4908,7 @@ I could have used the auctex default sequence, but I prefer to have an homogeneo
       :ensure (:type git :host github :repo "wang1zhen/auctex-latexmk")
       :tags WRITING LATEX COMPILATION
       :after tex
+      :demand t
       :config
 
       ;; Redine TeX-output-mode to get the color !
@@ -5308,7 +5361,8 @@ It will require in case of first installation to run the following command: ~(tr
 
   (use-package magit-tbdiff
     :tags VC GIT
-    :after magit)
+    :after magit
+    :demand t)
 
   (use-package magit-todos
     :tags VC GIT TODOS
@@ -5325,7 +5379,8 @@ It will require in case of first installation to run the following command: ~(tr
 
   (use-package magit-git-toolbelt
     :tags VC GIT
-    :after magit)
+    :after magit
+    :demand t)
 
   (use-package why-this
     :tags VC GIT)
@@ -5512,7 +5567,7 @@ CLOSED: [2023-10-27 Fri 09:32]
   (use-package projection
     :tags PROJECT
     ;; Enable the `projection-hook' feature.
-    :hook (elpaca-after-init . global-projection-hook-mode)
+    :hook (on-first-file . global-projection-hook-mode)
     ;; Require projections immediately after project.el.
     :config
     (with-eval-after-load 'project
@@ -5646,6 +5701,8 @@ I have a specific PowerLevel10K theme for emacs vterm which is more compact (see
 
   (use-package comint-histories
     :tags TERM
+    :after comint
+    :demand t
     :config
     (comint-histories-mode 1)
 
@@ -5743,10 +5800,6 @@ I also replace a base deletion by moving the files/directories to the trash.
           delete-by-moving-to-trash t
           dirvish-use-mode-line nil)
 
-    ;; Enable mouse drag-and-drop files to other applications
-    (setq dired-mouse-drag-files t                    ; added in Emacs 29
-          mouse-drag-and-drop-region-cross-program t) ; added in Emacs 29
-
     (defun dired-do-transfer-to-remarkable ()
       "Transfer the marked PDF files to the remarkable. Any other filetype will be ignored."
       (interactive)
@@ -5784,6 +5837,7 @@ I also replace a base deletion by moving the files/directories to the trash.
     :ensure (media-progress-dirvish :type git :host github :repo "jumper047/media-progress" :files ("media-progress-dirvish.el"))
     :tags FILE_MANAGEMENT DIRED DESKTOP
     :after dirvish
+    :demand t
     :config
     (media-progress-dirvish-setup))
 #+end_src
@@ -5968,7 +6022,8 @@ I rely on =elfeed-org= to store the list of feeds and defines some tags as well 
   (use-package elfeed-link
     :tags CONNECTED RSS ORG
     :ensure nil
-    :after elfeed)
+    :after elfeed
+    :demand t)
 #+end_src
 
 *** DONE Org connection
@@ -5987,7 +6042,8 @@ Because I need a break once and a while at work, I load both files on my work ma
   (use-package elfeed-org
     :tags CONNECTED RSS
     :if (file-directory-p cloud-org-root-dir)
-    :hook (elpaca-after-init . loading-elfeed)
+    :after elfeed
+    :demand t
     :commands (elfeed-org)
     :init
     (defvar rss-files (list (concat cloud-org-root-dir "perso/configuration/rss.org"))
@@ -6002,7 +6058,8 @@ Because I need a break once and a while at work, I load both files on my work ma
         (progn
           (elfeed-org)
           (setq rmh-elfeed-org-files rss-files)
-          (rmh-elfeed-org-process rmh-elfeed-org-files rmh-elfeed-org-tree-id)))))
+          (rmh-elfeed-org-process rmh-elfeed-org-files rmh-elfeed-org-tree-id))))
+    (loading-elfeed))
 #+end_src
 
 *** DONE Youtube specificities
@@ -6060,16 +6117,22 @@ I just need to define a default priority level for each feed.
 #+begin_src emacs-lisp
   (use-builtin sauron-elfeed
     :tags CONNECTED RSS NOTIFICATION
-    :after (sauron elfeed)
     :commands (elfeed-update-background-start sauron-elfeed-start)
     :hook
-    (elpaca-after-init . sauron-elfeed-start)
-    (elpaca-after-init . elfeed-update-background-start)
+    (elpaca-after-init . my/elfeed-background-start)
 
+    :preface
+    (defun my/elfeed-background-start ()
+      "Start the sauron/elfeed background updates once Emacs has been idle."
+      (run-with-idle-timer 60 nil
+                           (lambda ()
+                             (require 'elfeed)
+                             (sauron-elfeed-start)
+                             (elfeed-update-background-start))))
     :config
     (cl-loop for feed in elfeed-feeds
-	     do (when (member 'mustread (cdr feed))
-		  (puthash (car feed) 3 sauron-elfeed-prio-hash))))
+             do (when (member 'mustread (cdr feed))
+        	  (puthash (car feed) 3 sauron-elfeed-prio-hash))))
 #+end_src
 
 *** DONE Scoring support
@@ -6083,6 +6146,7 @@ Using =elfeed-score= helps me to organize my feeds to have a better view of what
   (use-package elfeed-score
     :tags CONNECTED RSS
     :after (elfeed)
+    :demand t
     :config
     (elfeed-score-enable)
     (define-key elfeed-search-mode-map "=" elfeed-score-map)
@@ -6184,13 +6248,14 @@ As I am quite absent-minded, I use a reminder to not forget the attachment: =mes
 #+begin_src emacs-lisp
   (use-package org-msg
     :ensure t
+    :after mu4e
+    :demand t
     :bind (:map org-msg-edit-mode-map (
       <<keybindings-gen(table=org-msg-edit-keybindings)>>
     ))
 
     :hook
     (org-msg-edit-mode . format-hook-message)
-    (elpaca-after-init . org-msg-mode)
 
     :config
 
@@ -6234,7 +6299,8 @@ As I am quite absent-minded, I use a reminder to not forget the attachment: =mes
       (org-hide-block-all)
       (org-hide-drawer-all))
 
-    (advice-add 'org-msg-post-setup :after 'myorg/mu4e-compose-org-msg))
+    (advice-add 'org-msg-post-setup :after 'myorg/mu4e-compose-org-msg)
+    (org-msg-mode))
 
   (use-package message-attachment-reminder
     :disabled t
@@ -6462,7 +6528,7 @@ It is quite simple but robust enough to not being bother every 5 min.
 #+begin_src emacs-lisp
   (use-package mu4e-alert
     :ensure (:protocol ssh :host github :repo "seblemaguer/mu4e-alert" :branch "mu-1.7")
-    :after (sauron-mode-line)
+    :after (:all mu4e sauron-mode-line)
     :tags CONNECTED MAIL NOTIFICATION
     :config
     ;; Just notify the counting
@@ -6486,6 +6552,7 @@ CLOSED: [2021-08-10 Tue 20:14]
     :ensure (mu4e-column-faces :type git :host github :repo "Alexander-Miller/mu4e-column-faces")
     :tags CONNECTED MAIL VISUAL
     :after mu4e
+    :demand t
     :config (mu4e-column-faces-mode))
 #+end_src
 
@@ -6499,6 +6566,8 @@ For the calendar, I am using =org-caldav= coupled with =davmail= as backends.
 #+BEGIN_SRC emacs-lisp
   (use-package org-caldav
     :tags ORG CONNECTED CALENDAR
+    :after org-agenda
+    :commands (org-caldav-sync)
     :init
     (add-to-list 'org-agenda-files (format "%scalendars/proton.org" user-emacs-directory))
     :config
@@ -6541,7 +6610,6 @@ Finally, the account definition is done in the private configuration file (so it
 #+begin_src emacs-lisp
   (use-package circe
     :tags CONNECTED CHAT IRC
-    :ensure (:wait t)
     :commands (circe circe-server-buffers)
     :init
     (defun circe-network-connected-p (network)
@@ -6648,6 +6716,8 @@ Finally, the account definition is done in the private configuration file (so it
 
   (use-builtin lui-irc-colors ;; circe
     :tags CONNECTED CHAT IRC
+    :after lui
+    :demand t
     :config
     (add-to-list 'lui-pre-output-hook 'lui-irc-colors))
 
@@ -6753,7 +6823,9 @@ Because, I prefer to have the completion system, =company=, configured locally f
 
   (use-package ol-emacs-slack
     :ensure (:host github :repo "ag91/ol-emacs-slack")
-    :tags CONNECTED CHAT SLACK)
+    :tags CONNECTED CHAT SLACK
+    :after slack
+    :demand t)
 #+end_src
 
 *** DONE Telega
@@ -6765,11 +6837,11 @@ CLOSED: [2021-05-20 Thu 17:33]
 
 #+BEGIN_SRC emacs-lisp
   (use-package telega
-    :requires (tracking)
     :tags CONNECTED CHAT TELEGRAM
     :commands (telega)
 
     :config
+    (require 'tracking)
     (require 'telega-alert)
     (telega-alert-mode 1)
 
@@ -6905,16 +6977,15 @@ Everything is nicely configured internally to this package, I just binded some k
   (use-package sx
     :tags CONNECTED EXCHANGE STACKEXCHANGE
     :functions (sx-open-link)
-    :config
-    (bind-keys :prefix "C-c s"
-               :prefix-map my-sx-map
-               :prefix-docstring "Global keymap for SX."
-               ("q" . sx-tab-all-questions)
-               ("i" . sx-inbox)
-               ("o" . sx-open-link)
-               ("u" . sx-tab-unanswered-my-tags)
-               ("a" . sx-ask)
-               ("s" . sx-search)))
+    :bind (:prefix "C-c s"
+                   :prefix-map my-sx-map
+                   :prefix-docstring "Global keymap for SX."
+                   ("q" . sx-tab-all-questions)
+                   ("i" . sx-inbox)
+                   ("o" . sx-open-link)
+                   ("u" . sx-tab-unanswered-my-tags)
+                   ("a" . sx-ask)
+                   ("s" . sx-search)))
 #+end_src
 
 *** DONE Reddit
@@ -6983,18 +7054,20 @@ I am using its extension =metal-archives-shopping-list= to maintain a list of re
                metal-archives-retrieve-next-releases
                metal-archives-load-artists-map)
     :hook
-    ;; (kill-emacs . metal-archives-shopping-list-update)
-    (elpaca-after-init . metal-archives-load-artists-map)
+    (elpaca-after-init . (lambda ()
+                           (run-with-idle-timer 30 nil #'metal-archives-load-artists-map)))
 
     :init
-    (when (file-exists-p (concat cloud-org-root-dir "perso/music/shopping_list.org" ))
-      (setq metal-archives-shopping-list-target-file (concat cloud-org-root-dir "perso/music/shopping_list.org" )))
+    (let ((shopping-list (concat cloud-org-root-dir "perso/music/shopping_list.org")))
+      (when (file-exists-p shopping-list)
+        (setq metal-archives-shopping-list-target-file shopping-list)
+        (with-eval-after-load 'org
+          (add-to-list 'org-agenda-files shopping-list))))
 
     :custom
     (metal-archives-shopping-list-root-node "CD")
 
     :config
-    (add-to-list 'org-agenda-files metal-archives-shopping-list-target-file)
     (setq metal-archives-favorite-handle 'metal-archives-shopping-list-add-release-and-alert))
 #+end_src
 
@@ -7075,7 +7148,6 @@ Finally, I activated the browser and assigned the multimedia keys to be understo
 #+begin_src emacs-lisp
   (use-package emms
     :tags MULTIMEDIA MUSIC ENTERTAINMENT
-    :ensure (:wait t)
     :commands (emms emms-browse-by-artist with-current-emms-playlist)
     :bind (
       <<keybindings-gen(table=emms-keybindings)>>
@@ -7170,19 +7242,25 @@ Finally, I activated the browser and assigned the multimedia keys to be understo
 
   (use-builtin emms-info-metaflac ;; emms
     :tags MULTIMEDIA MUSIC ENTERTAINMENT
+    :after emms
+    :demand t
     :config
     (setq emms-info-asynchronously nil
           emms-info-functions '(emms-info-metaflac)))
 
   (use-builtin emms-info-libtag ;; emms
     :tags MULTIMEDIA MUSIC ENTERTAINMENT
+    :after emms
+    :demand t
     :config
     (setq emms-info-asynchronously nil)
     (add-to-list 'emms-info-functions 'emms-info-libtag t))
 
   (use-builtin emms-info-native ;; emms
     :tags MULTIMEDIA MUSIC ENTERTAINMENT
-    :init
+    :after emms
+    :demand t
+    :config
     (setq emms-info-asynchronously nil)
     (add-to-list 'emms-info-functions 'emms-info-native t))
 
@@ -7229,8 +7307,8 @@ To sort out what I am currently watching, I use =seriestracker=.
   (use-package seriestracker
     :ensure (seriestracker :type git :host github :repo "MaximeWack/seriesTracker")
     :tags MULTIMEDIA ENTERTAINMENT
-    :demand                                                   ;;To force load seriestracker
-    :config                                                   ;;These are the default
+    :commands (seriestracker)
+    :config
     (setq seriestracker-file (concat user-emacs-directory "seriestracker.el")
           seriestracker--fold-cycle 'seriestracker-all-folded ;; can also be 'seriestracker-all-unfolded or 'seriestracker-series-folded. Will deternine the folding at startup
           seriestracker-show-watched "hide"                   ;; whether to hide or "show" the watched episodes
@@ -7286,16 +7364,17 @@ CLOSED: [2024-08-16 Fri 14:38]
 :END:
 
 #+begin_src emacs-lisp
-    (use-builtin goto-addr
-      :tags DESKTOP
-      :config
-      (define-globalized-minor-mode global-goto-address-mode
-        goto-address-mode goto-address-mode :group 'goto-address)
+  (use-builtin goto-addr
+    :tags DESKTOP
+    :hook (on-first-buffer . global-goto-address-mode)
+    :config
+    (define-globalized-minor-mode global-goto-address-mode
+      goto-address-mode goto-address-mode :group 'goto-address)
 
-      (global-goto-address-mode)
+    (global-goto-address-mode)
 
-      (define-globalized-minor-mode global-goto-address-prog-mode
-        goto-address-prog-mode goto-address-prog-mode :group 'goto-address))
+    (define-globalized-minor-mode global-goto-address-prog-mode
+      goto-address-prog-mode goto-address-prog-mode :group 'goto-address))
 #+end_src
 
 *** DONE Clipboard
@@ -7343,7 +7422,8 @@ Using =atomic-chrome= coupled with the ~GhostText~ addon, I edit such text in Em
                :type git
                :host github)
     :hook
-    (elpaca-after-init . atomic-chrome-start-server)
+    (elpaca-after-init .  (lambda ()
+                            (run-with-idle-timer 5 nil #'atomic-chrome-start-server)))
 
     :commands
     (atomic-chrome-start-server)
@@ -7418,6 +7498,7 @@ CLOSED: [2023-04-07 Fri 12:50]
   (use-package transient-extras-lp
     :tags DESKTOP PRINT
     :after pdf-tools
+    :demand t
     :config
     (with-eval-after-load 'dired
       (define-key
@@ -7476,6 +7557,7 @@ I also rely on =envrc= to load ~direnv~ configurations.
 #+begin_src emacs-lisp
   (use-package exec-path-from-shell
     :tags SYSTEM
+    :demand t
     :config
     (setq exec-path-from-shell-arguments '("-l"))
     (when (or (daemonp) (memq window-system '(mac ns x pgtk)))
@@ -7497,11 +7579,12 @@ I also rely on =envrc= to load ~direnv~ configurations.
 
   (when (executable-find "direnv")
     (use-package ben
-      :tags SYSTEM))
+      :tags SYSTEM
+      :demand t))
 
   (use-package pet
     :tags SYSTEM PYTHON
-    :config
+    :init
     (add-hook 'python-base-mode-hook 'pet-mode -10))
 #+end_src
 
@@ -7632,6 +7715,7 @@ Currently, it is mainly used to start/stop emails but it is likely to be expande
   (use-package elcontext
     :ensure (:protocol ssh :type git :host github :repo "seblemaguer/elcontext" :branch "fix_missing_hydras_2")
     :tags CONNECTED SYSTEM PROCESSES
+    :defer 10
     :config
 
     (defun elcontext-start-prodigy (name)
@@ -7702,13 +7786,16 @@ I prefere to use my own fork as I would like to expand a bit more the rendering.
 
   (use-package tramp-hlo
     :tags SYSTEM SERVER CONNECTED
+    :after tramp
+    :demand t
     :config
     (tramp-hlo-setup))
 
   (use-package tramp-rpc
     :ensure (:protocol ssh :type git :host github :repo "ArthurHeymans/emacs-tramp-rpc" :lisp-dir "lisp")
     :tags SYSTEM SERVER CONNECTED
-    :after tramp)
+    :after tramp
+    :demand t)
 
   (use-package slurm-mode
     :ensure (:protocol ssh :type git :host github :repo "seblemaguer/slurm.el" :branch "explicit-username")
@@ -7815,7 +7902,7 @@ Also, it may be useful to modify the variable =OLLAMA_MODELS= in the service fil
       )
 
       :hook (org-ctrl-c-ctrl-c-hook . ellama-chat-send-last-message)
-      :init
+      :config
       (require 'llm-ollama)
       (setopt ellama-provider
               (make-llm-ollama
@@ -7826,7 +7913,6 @@ Also, it may be useful to modify the variable =OLLAMA_MODELS= in the service fil
               ellama-naming-scheme 'ellama-generate-name-by-llm
               ellama-chat-display-action-function #'display-buffer-full-frame
               ellama-instant-display-action-function #'display-buffer-at-bottom)
-      :config
       (ellama-context-header-line-global-mode +1)
       (ellama-session-header-line-global-mode +1)
       (advice-add 'pixel-scroll-precision :before #'ellama-disable-scroll)
@@ -7922,13 +8008,13 @@ Finally, I like to know which buffer I am currently using, and the package ~auto
     (colorful-use-prefix t)
     (colorful-only-strings 'only-prog)
     (css-fontify-colors nil)
-
+    :hook (on-first-buffer . global-colorful-mode)
     :config
-    (global-colorful-mode t)
     (add-to-list 'global-colorful-modes 'helpful-mode))
 
   (use-package flatfluc-theme
     :tags VISUAL
+    :demand t
     :init
     ;; Default frame settings
     (setq default-frame-alist
@@ -7974,12 +8060,14 @@ Finally, I like to know which buffer I am currently using, and the package ~auto
                                   (trivial  . "purple"))))
 
   (use-package breadcrumb
-    :tags VISUAL)
+    :tags VISUAL
+    :demand t)
 
   (use-package nano-modeline
     :ensure (nano-modeline :type git :host github :repo "rougier/nano-modeline")
     :tags VISUAL
     :after breadcrumb
+    :demand t
     :hook
     (prog-mode            . nano-modeline-prog-mode)
     (text-mode            . nano-modeline-text-mode)
@@ -8114,12 +8202,12 @@ Finally, I like to know which buffer I am currently using, and the package ~auto
                                   (t                    :background ,fui-clouds)))
     (auto-dim-other-buffers      ((((background light)) :background ,fui-light-blue)
                                   (t                    :background ,fui-clouds)))
+    :hook (on-first-buffer . auto-dim-other-buffers-mode)
     :config
     ;; ensure org-indent face is properly hidden
     (when (boundp 'auto-dim-other-buffers-affected-faces)
       (push '(org-indent . auto-dim-other-buffers-hide-face)
-            auto-dim-other-buffers-affected-faces))
-    (auto-dim-other-buffers-mode t))
+            auto-dim-other-buffers-affected-faces)))
 #+end_src
 
 ** DONE Prism
@@ -8133,6 +8221,7 @@ Therefore, for now it is here!
 #+BEGIN_SRC emacs-lisp
   (use-package prism
     :tags CORE BUFFER VISUAL
+    :demand t
     :config
     (defun load-prism (frame)
       (with-selected-frame frame
@@ -8213,6 +8302,8 @@ To do so, I rely mainly on the ~nerdfonts~ collection.
   (use-package org-agenda-category-icons
     :ensure (:host github :repo "egregius313/org-agenda-category-icons")
     :tags VISUAL ICONS
+    :after org-agenda
+    :demand t
     :config
     (org-agenda-category-icons!
      :faicon
@@ -8273,8 +8364,7 @@ Finally, the package =page-break-lines= provides a nice way to visualize a page 
   (use-package page-break-lines
     :tags VISUAL
     :diminish page-break-lines-mode
-    :config
-    (global-page-break-lines-mode t))
+    :hook  (on-first-buffer . global-page-break-lines-mode))
 #+end_src
 
 *** DONE Navigating
@@ -8291,8 +8381,8 @@ I also add =xhair= to visualize where I am (line + column) when I need to align 
 #+begin_src emacs-lisp
   (use-package goggles
     :tags VISUAL
+    :hook ((prog-mode text-mode) . goggles-mode)
     :config
-    (goggles-mode)
     (setq-default goggles-pulse t))
 
   (use-package scrollkeeper
@@ -8308,8 +8398,7 @@ I also add =xhair= to visualize where I am (line + column) when I need to align 
   (use-package region-cursors
     :tags VISUAL
     :ensure (:host github :repo "abidanBrito/region-cursors")
-    :config
-    (region-cursors-mode 1))
+    :hook (on-first-input . region-cursors-mode))
 #+end_src
 
 *** DONE Filling
@@ -8409,9 +8498,8 @@ CLOSED: [2024-11-15 Fri 13:02]
 #+BEGIN_SRC emacs-lisp
   (use-package visual-replace
     :tags VISUAL
-    :defer nil
+    :hook (on-first-input . visual-replace-global-mode)
     :config
-    (visual-replace-global-mode 1)
     (define-key visual-replace-mode-map
                 (kbd "C-c")
                 visual-replace-secondary-mode-map))

@@ -53,7 +53,7 @@
 (elpaca elpaca-use-package
   (elpaca-use-package-mode)
   (setq use-package-always-ensure t
-        use-package-always-defer nil))
+        use-package-always-defer t))
 
 ;; Ensure that the proper compat is used to get compat-macs
 (use-package compat :ensure (:wait t))
