@@ -2498,13 +2498,29 @@ In this section, the global note taking part is configured. It relies on =vulpea
     :tags ORG USER
     :pretty-hydra
     ((:title "Vulpea" :color teal :hint nil)
-     ("Navigation" (<<hydra-keybindings-gen(table=vulpea-navigation-bindings)>>)
-      "Creation" (<<hydra-keybindings-gen(table=vulpea-creation-bindings)>>)
-      "Bibliography" (<<hydra-keybindings-gen(table=vulpea-bibliography-bindings)>>)
-      "Helpers" (<<hydra-keybindings-gen(table=vulpea-helpers-bindings)>>)))
+     ("Navigation" (
+  	<<hydra-keybindings-gen(table=vulpea-navigation-bindings)>>
+      )
+      "Creation" (
+          <<hydra-keybindings-gen(table=vulpea-creation-bindings)>>
+      )
+      "Bibliography" (
+          <<hydra-keybindings-gen(table=vulpea-bibliography-bindings)>>
+      )
+      "Helpers" (
+  	<<hydra-keybindings-gen(table=vulpea-helpers-bindings)>>
+      )))
 
     :hook
-    (before-save . vulpea-project-update-tag)
+    (org-mode . vulpea-project-org-setup)
+
+    :preface
+    (defun vulpea-project-org-setup ()
+      "Set up vulpea in the current Org buffer (hooks are buffer-local so that
+  saving a non-Org file does not load vulpea/Org)."
+      (require 'vulpea)
+      (add-hook 'before-save-hook #'vulpea-project-update-tag nil t)
+      (my/vocab-highlight-maybe))
 
     :config
     (setq vulpea-db-sync-directories `(,cloud-org-root-dir)
