@@ -3339,20 +3339,20 @@ It is a convenient package to have a more refined control of my workflow.
       <<keybindings-gen(table=embark-minibuffer-keybindings)>>
     )
 
-     :config
-     (setq embark-action-indicator
-        (lambda (map &optional _target)
-          (which-key--show-keymap "Embark" map nil nil 'no-paging)
-          #'which-key--hide-popup-ignore-command)
-        embark-become-indicator embark-action-indicator))
+    :config
+    (setq embark-action-indicator
+  	(lambda (map &optional _target)
+            (which-key--show-keymap "Embark" map nil nil 'no-paging)
+            #'which-key--hide-popup-ignore-command)
+  	embark-become-indicator embark-action-indicator))
 
 
-    (use-package embark-consult
-      :tags HELPERS
-      :after (:all embark consult)
-      :defer t
-      :hook
-      (embark-collect-mode . embark-consult-preview-minor-mode))
+  (use-package embark-consult
+    :tags HELPERS
+    :after (:all embark consult)
+    :defer t
+    :hook
+    (embark-collect-mode . embark-consult-preview-minor-mode))
 #+END_SRC
 
 ** DONE Buffer management
@@ -8547,6 +8547,7 @@ The package =matcha= is used as the entry point for the configuration for simpli
 For the documentation and the reasoning behind the definition of the bindings, refer to [[file:keytable_summary.org]] (if documentation is available :D)
 
 #+transclude: [[file:keytable_summary.org::Functional keybindings]] :only-contents
+#+transclude: [[file:keytable_summary.org::Menu bindings]] :only-contents
 
 *** DONE Initialise matcha (and the global bindings for better readibility)
 CLOSED: [2023-11-25 Sat 10:00]
@@ -8760,45 +8761,33 @@ CLOSED: [2023-11-25 Sat 10:00]
     (defalias 'rename-current-buffer-file 'matcha-rename-current-buffer-file)
     :config
     ;; Setup matcha now that everything is ready
-    (matcha-setup))
-#+END_SRC
+    (matcha-setup)
+    (transient-define-prefix my-matcha-project ()
+       "Project / Code"
+       [["Entry"
+         <<transient-keybindings-gen(table=project-main-menu-keybindings)>>
+       ]]
+       (interactive)
+       (let ((transient-show-popup -.2))
+         (transient-setup 'my-matcha-project)))
 
-*** DONE Define the transient helper bindings
-CLOSED: [2025-09-30 Tue 10:29]
-:PROPERTIES:
-:ID:       31d549b6-3664-4f48-a728-95bd3f96b06e
-:END:
+    (transient-define-prefix my-matcha-profiler ()
+       "Profiler"
+       [["Profiler"
+         <<transient-keybindings-gen(table=flycheck-diagnosis-menu-bindings)>>
+       ]])
 
-#+transclude: [[file:keytable_summary.org::Menu bindings]] :only-contents
-
-#+BEGIN_SRC emacs-lisp
-  (transient-define-prefix my-matcha-project ()
-    "Project / Code"
-    [["Entry"
-      <<transient-keybindings-gen(table=project-main-menu-keybindings)>>
-    ]]
-    (interactive)
-    (let ((transient-show-popup -.2))
-      (transient-setup 'my-matcha-project)))
-
-
-  (transient-define-prefix my-matcha-profiler ()
-    "Profiler"
-    [["Profiler"
-      <<transient-keybindings-gen(table=flycheck-diagnosis-menu-bindings)>>
-    ]])
-
-  (transient-define-prefix my-matcha-flycheck ()
-    "Flycheck"
-    [["Diagnostics"
-      <<transient-keybindings-gen(table=flycheck-diagnosis-menu-bindings)>>
-     ]
-     ["Backends"
-      <<transient-keybindings-gen(table=flycheck-backend-menu-bindings)>>
-     ]
-     ["Navigate"
-      <<transient-keybindings-gen(table=flycheck-navigate-menu-bindings)>>
-     ]])
+    (transient-define-prefix my-matcha-flycheck ()
+       "Flycheck"
+       [["Diagnostics"
+         <<transient-keybindings-gen(table=flycheck-diagnosis-menu-bindings)>>
+        ]
+        ["Backends"
+         <<transient-keybindings-gen(table=flycheck-backend-menu-bindings)>>
+        ]
+        ["Navigate"
+         <<transient-keybindings-gen(table=flycheck-navigate-menu-bindings)>>
+       ]]))
 #+END_SRC
 
 ** DONE Functional bindings [100%]
@@ -8824,39 +8813,33 @@ The main helper, mapped to *<f1>* contains the global operations which are inter
 #+transclude: [[file:keytable_summary.org::Main Entry]] :only-contents
 
 #+begin_src emacs-lisp
-  (defun text-scale-reset ()
-    "Reset the text scale to its original level (0)."
-    (interactive)
-    (text-scale-set 0))
+  (use-builtin pretty-hydra
+    :bind ([f1] . main-hydra/body)
+    :config
+    (defun text-scale-reset ()
+      "Reset the text scale to its original level (0)."
+      (interactive)
+      (text-scale-set 0))
 
-  (pretty-hydra-define main-hydra
-    (:color teal :hint nil :title "Emacs Entry Point")
-    ("Org" (
-       <<hydra-keybindings-gen(table=org-main-keybindings)>>
-     )
-
-     "Emacs Helper" (
-       <<hydra-keybindings-gen(table=emacs-helper-main-keybindings)>>
-     )
-
-     "Zooming"(
-       <<hydra-keybindings-gen-with-opt(table=zoom-main-keybindings)>>
-     )
-
-     "Bookmark" (
-       <<hydra-keybindings-gen(table=bookmark-main-keybindings)>>
-     )
-
-     "Mail" (
-       <<hydra-keybindings-gen(table=mail-main-keybindings)>>
-     )
-
-     "Backup" (
-       <<hydra-keybindings-gen(table=backup-main-keybindings)>>
-     )
-    ))
-
-  (global-set-key (kbd "<f1>") 'main-hydra/body)
+    (pretty-hydra-define main-hydra (:color teal :hint nil :title "Emacs Entry Point")
+       ("Org" (
+          <<hydra-keybindings-gen(table=org-main-keybindings)>>
+        )
+        "Emacs Helper" (
+          <<hydra-keybindings-gen(table=emacs-helper-main-keybindings)>>
+        )
+        "Zooming"(
+          <<hydra-keybindings-gen-with-opt(table=zoom-main-keybindings)>>
+        )
+        "Bookmark" (
+          <<hydra-keybindings-gen(table=bookmark-main-keybindings)>>
+        )
+        "Mail" (
+          <<hydra-keybindings-gen(table=mail-main-keybindings)>>
+        )
+        "Backup" (
+          <<hydra-keybindings-gen(table=backup-main-keybindings)>>
+        ))))
 #+end_src
 
 ** DONE Remapped bindings [100%]
