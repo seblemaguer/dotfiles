@@ -3287,25 +3287,23 @@ CLOSED: [2021-01-03 Sun 17:58]
 :PROPERTIES:
 :ID:       df0d376d-021f-4d87-9552-8726531e4723
 :END:
-This part is using yatemplate (an over-layer of yasnippet) coupled with auto-insert to have a set of
-file type dedicated templates. The templates are available in =~/.emacs.d/third_parties/templates= directory.
+Still based on on yasnippet, but the entry point is =yas-autoinsert= which homogeneize the template and snippet management.
+The file snippets I have been using are defined in =<mode>-mode/all= for now.
+Likely more specifics will come later
 
 #+begin_src emacs-lisp
-  (use-package yatemplate
+  (use-package yas-autoinsert
     :tags COMPLETION
     :after yasnippet
     :demand t
     :config
 
-    ;; Define template directory
-    (setq yatemplate-dir (concat user-emacs-directory "/third_parties/templates"))
-
-    ;; Coupling with auto-insert
-    (setq auto-insert-alist nil)
-    (yatemplate-fill-alist)
+    (auto-insert-mode +1)
+    (yas-autoinsert-mode +1)
+    (yas-autoinsert-register-all)
 
     ;; Force indentation to be fixed after insertion
-    (defun yatemplate-expand-yas-buffer ()
+    (defun yas-autoinsert--expand-buffer ()
       "Expand the whole buffer with `yas-expand-snippet'. This function has been redefined to disable the auto-indentation."
       (let ((yas-indent-line 'fixed))
         (yas-expand-snippet (buffer-string) (point-min) (point-max)))))
