@@ -4,6 +4,6 @@
 # --
 (use-package ${1:name}
   :ensure t
-  :tags '(${2:tags})
+  :tags ${2:tags}
   :config
   $0)
