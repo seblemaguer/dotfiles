@@ -1145,13 +1145,6 @@ Then, it defines the fundamentals of the GTD pipeline by adding some TODO keywor
           org-archive-mark-done t
           org-log-done 'time
 
-          ;; Refiling
-          org-refile-targets '((nil              . (:maxlevel . 6))
-                               (org-agenda-files . (:maxlevel . 6)))
-          org-refile-use-outline-path 'file
-          org-outline-path-complete-in-steps nil
-          org-refile-allow-creating-parent-nodes 'confirm
-
           ;; Edition
           org-list-allow-alphabetical t
           org-highlight-latex-and-related '(latex)
@@ -1723,7 +1716,6 @@ I also use capturing mechanism to save recipes and some interesting websites.
     :tags ORG CAPTURE DESKTOP
     :if (file-directory-p cloud-org-root-dir)
     :commands (org-capture)
-    :after doct
     :demand t
     :config
     (setq org-capture-templates
@@ -2614,7 +2606,24 @@ In this section, the global note taking part is configured. It relies on =vulpea
 
     (defun my/vocab-highlight-maybe ()
       (when (member org-highlight-translation-tag (vulpea-buffer-tags-get))
-        (org-highlight-translation-mode 1))))
+        (org-highlight-translation-mode 1)))
+
+    ;; Refiling
+    (defun my-vulpea-refile-files ()
+      "Return the paths of file-level notes tagged as projects."
+      (seq-keep (lambda (note)
+                  (when (= 0 (vulpea-note-level note))
+                    (vulpea-note-path note)))
+                (vulpea-db-query-by-tags-some '("project"))))
+
+    (defun my-vulpea-refile-verify ()
+      "Keep archived subtrees out of refile targets."
+      (not (member org-archive-tag (org-get-tags))))
+
+    (setq org-refile-targets '((my-vulpea-refile-files :maxlevel . 3))
+          org-refile-use-outline-path nil
+          org-outline-path-complete-in-steps nil
+          org-refile-target-verify-function #'my-vulpea-refile-verify))
 
   (use-package vulpea-ui
     :tags ORG USER )
