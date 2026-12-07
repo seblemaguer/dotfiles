@@ -273,6 +273,22 @@ Due to my terminal configuration f1..f4 are not mapped to what emacs expects, fi
   (define-key input-decode-map "\eOS" [f4])
 #+END_SRC
 
+*** DONE Interactions
+CLOSED: [2026-12-07 Mon 14:56]
+Improve the mouse interaction to support drag'n drop when possible.
+
+#+BEGIN_SRC emacs-lisp
+  (use-builtin mouse
+    :demand t
+    :custom
+    (mouse-drag-and-drop-region t)
+    (mouse-drag-and-drop-region-cross-program t)
+    (mouse-drag-and-drop-region-cut-when-buffers-differ nil)
+    (dired-mouse-drag-files t)
+    (dnd-scroll-margin 2)
+    (dnd-indicate-insertion-point t))
+#+END_SRC
+
 ** DONE Package management [100%]
 :PROPERTIES:
 :ID:       dbd2306f-c4de-443e-9a0b-f6f66235d91a
@@ -1152,6 +1168,13 @@ Then, it defines the fundamentals of the GTD pipeline by adding some TODO keywor
           org-confirm-babel-evaluate nil
           org-startup-with-inline-images t
           org-return-follows-link t)
+
+    (with-eval-after-load 'org
+      ;; Dropped files: insert a file: link instead of asking every time
+      ;; (use 'attach to go through org-attach instead)
+      (setq org-yank-dnd-method 'file-link
+            ;; Dropped/pasted images are saved next to the note
+            org-yank-image-save-method "images/"))
 
     ;; FIXME: for now this is annoying
     ;; ;; Support emphasis INSIDE words (source: https://stackoverflow.com/a/24540651)
@@ -6307,6 +6330,23 @@ As I am quite absent-minded, I use a reminder to not forget the attachment: =mes
       (org-hide-drawer-all))
 
     (advice-add 'org-msg-post-setup :after 'myorg/mu4e-compose-org-msg)
+
+    ;; org-msg drafts are Org buffers, so Org's DnD handler would org-attach the
+    ;; dropped file to a heading: make it an email attachment instead.
+    (defun my/org-msg-dnd-attach (uri _action)
+      "Attach the file at URI to the current org-msg draft."
+      (let ((file (dnd-get-local-file-name uri t)))
+        (when (and file (file-regular-p file))
+          (org-msg-attach-attach file)
+          'private)))
+
+    (add-hook 'org-msg-edit-mode-hook
+              (lambda ()
+                (setq-local dnd-protocol-alist
+                            (cons '("^file:" . my/org-msg-dnd-attach)
+                                  dnd-protocol-alist))))
+
+
     (org-msg-mode))
 
   (use-package message-attachment-reminder
