@@ -1302,9 +1302,10 @@ Then, it defines the fundamentals of the GTD pipeline by adding some TODO keywor
       (org-set-property "BEAMER_env" "NOTE"))
 
     (defun org-agenda-generate-id ()
-      "Helper to be used in a hook to generate org ids only if the buffer is part of the org-agenda files"
-      (when (member (buffer-file-name) org-agenda-files)
-        (generate-org-heading-ids)))
+      "Generate org IDs for agenda files."
+      (save-excursion
+        (when (member (buffer-file-name) org-agenda-files)
+          (generate-org-heading-ids))))
 
     (defcustom org-highlight-translation-tag "translation"
       "The filetag used to determine if `org-highlight-translation-mode' should be activated when loading the current ORG file."
