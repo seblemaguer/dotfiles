@@ -2512,6 +2512,19 @@ I use =org-pdftools= to add an org link type for =pdftools=.
     :hook (org-mode . org-pdftools-setup-link))
 #+END_SRC
 
+** DONE Other documents
+CLOSED: [2026-12-10 Thu 09:37]
+=emureader= provides functionalities to load all format, so I am using to load all type of documents except PDFs.
+This is due to the fact that - for now - it doesn't support annotations.
+
+#+begin_src emacs-lisp :tangle yes
+  (use-package emureader
+    :tags DOCUMENT DESKTOP
+    :demand t
+    :config
+    ;; Emureader is not yet read to be my PDF viewer
+    (setq auto-mode-alist (delete '("\\.pdf\\'" . emureader-mode) auto-mode-alist)))
+#+end_src
 * DONE Notes taking & academic organizing [100%]
 :PROPERTIES:
 :ID:       17c49933-86c7-477e-a7a2-ded9e09c313c
@@ -7494,6 +7507,8 @@ Emacs Application Framework (EAF) provides a way to integrate multiple applicati
 Emacs needs to be compiled using the flag ~--with-modules~ as it requires some dynamic linking.
 In addition, =eaf= is installed externally as it requires additional compilation effort.
 As for =mu4e=, my environment scripts are taking care of the compilation.
+
+*FOR NOW THIS IS DISABLED!*
 
 #+begin_src emacs-lisp :tangle no
   (use-package epc
