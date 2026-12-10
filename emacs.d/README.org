@@ -313,6 +313,9 @@ The specification respects the following syntax:
   - ="ALL"= is a joker indicating =all the tags!= $\rightarrow$ no filtering
 
 #+begin_src emacs-lisp
+  (use-package dash
+    :demand t)
+
   (use-package use-package-tags
     :ensure (:wait t :protocol ssh :type git :host github :repo "seblemaguer/use-package-tags")
     :demand t
@@ -1114,6 +1117,7 @@ Then, it defines the fundamentals of the GTD pipeline by adding some TODO keywor
       "Generate agenda IDs on save, buffer-locally (a global `before-save-hook'
   entry used to load Org on the first save of *any* file)."
       (add-hook 'before-save-hook #'org-agenda-generate-id nil t))
+
     (defun toggle-ordered-tag ()
       "Helper to toggle the \"ordered\" tag when the \"ORDERED\" todo state is activated."
       (let* ((tags (org-get-tags nil t)))
@@ -1734,13 +1738,15 @@ I also use capturing mechanism to save recipes and some interesting websites.
 #+begin_src emacs-lisp
   (use-package doct
     :tags ORG CAPTURE DESKTOP
-    :commands (doct))
+    :commands (doct)
+    :demand t)
 
   (use-builtin org-capture
     :tags ORG CAPTURE DESKTOP
     :if (file-directory-p cloud-org-root-dir)
     :commands (org-capture)
     :demand t
+    :after doct
     :config
     (setq org-capture-templates
           (doct `(
@@ -6622,7 +6628,7 @@ CLOSED: [2023-07-31 Mon 08:55]
 :PROPERTIES:
 :ID:       2bca7d72-8731-4c97-8b3a-09baf20605db
 :END:
-For the calendar, I am using =org-caldav= coupled with =davmail= as backends.
+For the calendar, I am using =org-caldav= coupled with =carbonate= as a backend.
 
 #+BEGIN_SRC emacs-lisp
   (use-package org-caldav
