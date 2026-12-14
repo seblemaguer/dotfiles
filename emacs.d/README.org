@@ -44,9 +44,6 @@ For now, only the option =--no-connection= is defined in order enforce the loadi
     (setq use-package-compute-statistics t) ; then M-x use-package-report
     (profiler-start 'cpu))
 
-  (when (member "--debug-init" command-line-args)
-    (toggle-debug-on-error))
-
   ;; Indicates we are operating in no-connection mode
   (when (member "--no-connection" command-line-args)
     (setq no-connection t))
@@ -206,9 +203,15 @@ Some default values related to emacs' core behaviour, like the garbage collector
   (defvar default-plugin-dir (concat user-emacs-directory "plugins")
     "The plugins directory")
 
+  (defvar third-parties-snippet-dir (format "%s/third_parties/snippets" user-emacs-directory)
+    "Directory containing my own snippets")
+
   ;; Don't screw up my files with custom
   (setq custom-file (concat user-emacs-directory "custom.el"))
   (load custom-file 'noerror)
+
+  ;; Ignore warning
+  (add-to-list 'warning-suppress-log-types '(elpaca core stale))
 
   ;; Silence!!!!!!
   (setq save-abbrevs 'silently
@@ -409,21 +412,23 @@ All my passwords are stored in a keepassxc database. I am relying on keepass-mod
 
 #+begin_src emacs-lisp
   (if (executable-find "keepassxc-cli")
-      (use-package keepass-mode
-        :ensure (:protocol ssh :type git :host github :repo "seblemaguer/keepass-mode")
-        :tags CORE PASSWORDS
-        :mode ("\\.kdbx$")
-        :commands (keepass-mode-get))
+      (progn
+        (use-package keepass-mode
+          :ensure (:protocol ssh :type git :host github :repo "seblemaguer/keepass-mode" :files "*.el")
+          :tags CORE PASSWORDS
+          :mode ("\\.kdbx$")
+          :commands (keepass-mode-get))
 
-    (use-builtin keepass-mode-auth-source
-        :tags CORE PASSWORDS
-        :mode ("\\.kdbx$")
-        :commands (keepass-auth-source-enable)
-        :init
-        (setq auth-sources `(,keepass-db))
-        (keepass-auth-source-enable))
+        (use-builtin keepass-mode-auth-source
+          :tags CORE PASSWORDS
+          :after keepass-mode
+          :mode ("\\.kdbx$")
+          :commands (keepass-auth-source-enable)
+          :init
+          (setq auth-sources `(,keepass-db))
+          (keepass-auth-source-enable)))
 
-    (warn "keepassxc-cli is not available. No passwords will be accessible"))
+        (warn "keepassxc-cli is not available. No passwords will be accessible"))
 #+END_SRC
 
 *** DONE Private configuration
@@ -1028,7 +1033,7 @@ There are some files which are not desired to be backed up. This part goal is to
     ;; The minor mode bindings.
     :keymap nil
 
-    (if (symbol-value sensitive-mode)
+    (if sensitive-mode
         (progn
           ;; disable backups
           (set (make-local-variable 'backup-inhibited) t)
@@ -1112,18 +1117,20 @@ Then, it defines the fundamentals of the GTD pipeline by adding some TODO keywor
     ))
 
     :init
+
+    (defcustom org-highlight-translation-tag "translation"
+      "The filetag used to determine if `org-highlight-translation-mode' should be activated when loading the current ORG file."
+      :type 'string
+      :group 'org)
+
     (add-to-list 'safe-local-variable-values '(org-latex-reference-command . "\\cref{%s}"))
-    (defun org-install-save-hooks ()
-      "Generate agenda IDs on save, buffer-locally (a global `before-save-hook'
-  entry used to load Org on the first save of *any* file)."
-      (add-hook 'before-save-hook #'org-agenda-generate-id nil t))
 
     (defun toggle-ordered-tag ()
       "Helper to toggle the \"ordered\" tag when the \"ORDERED\" todo state is activated."
       (let* ((tags (org-get-tags nil t)))
         (if (string= org-state "ORDERED")
             (when (not (member "ordered" tags))
-              (setq tags (add-to-list 'tags "ordered")))
+              (push "ordered" tags))
           (setq tags (delete "ordered" tags)))
         (org-set-tags tags)))
 
@@ -1138,11 +1145,8 @@ Then, it defines the fundamentals of the GTD pipeline by adding some TODO keywor
           org-blank-before-new-entry '((heading) (plain-list-item . auto))
           org-insert-heading-respect-content nil
           org-reverse-note-order nil
-          org-show-following-heading t
-          org-show-hierarchy-above t
-          org-show-siblings '((default))
           org-id-method 'uuidgen
-          org-deadline-warning-days 30
+          org-deadline-warning-days 7
           org-table-export-default-format "orgtbl-to-csv"
           org-src-window-setup 'other-window
           org-clone-delete-id t
@@ -1169,6 +1173,11 @@ Then, it defines the fundamentals of the GTD pipeline by adding some TODO keywor
           org-list-allow-alphabetical t
           org-highlight-latex-and-related '(latex)
           org-babel-results-keyword "results"
+          org-confirm-babel-evaluate (lambda (_lang _body)
+                                       ;; Ask unless the block lives in my own files
+                                       (not (and buffer-file-name
+                                                 (or (file-in-directory-p buffer-file-name cloud-org-root-dir)
+                                                     (file-in-directory-p buffer-file-name user-emacs-directory)))))
           org-confirm-babel-evaluate nil
           org-startup-with-inline-images t
           org-return-follows-link t)
@@ -1305,23 +1314,23 @@ Then, it defines the fundamentals of the GTD pipeline by adding some TODO keywor
       "Helper to just the set the BEAMER_env property to NOTE."
       (org-set-property "BEAMER_env" "NOTE"))
 
+    (define-minor-mode org-highlight-translation-mode
+      "Helper mode to highlight translated word marked using square brackets."
+      :group 'org
+      (if org-highlight-translation-mode
+          (highlight-regexp "\\[[a-zA-Z ?'/-]+\\]" 'font-lock-string-face)
+        (unhighlight-regexp "\\[[a-zA-Z ?'/-]+\\]")))
+
     (defun org-agenda-generate-id ()
       "Generate org IDs for agenda files."
       (save-excursion
         (when (member (buffer-file-name) org-agenda-files)
           (generate-org-heading-ids))))
 
-    (defcustom org-highlight-translation-tag "translation"
-      "The filetag used to determine if `org-highlight-translation-mode' should be activated when loading the current ORG file."
-      :type 'str
-      :group 'org)
-
-    (define-minor-mode org-highlight-translation-mode
-      "Helper mode to highlight translated word marked using square brackets."
-      :group 'org
-      (if org-highlight-translation-mode
-          (highlight-regexp "\\[[a-zA-Z ?'/-]+\\]" 'font-lock-string-face)
-        (unhighlight-regexp "\\[[a-zA-Z ?'/-]+\\]"))))
+    (defun org-install-save-hooks ()
+      "Generate agenda IDs on save, buffer-locally (a global `before-save-hook'
+  entry used to load Org on the first save of *any* file)."
+      (add-hook 'before-save-hook #'org-agenda-generate-id nil t)))
 #+end_src
 
 ** DONE Source [100%]
@@ -1446,9 +1455,10 @@ Consequently, adding its support in org-mode is a big advantage.
 To do so, I am relying the package =org-checklist= which is provided by =org-contrib=.
 
 #+BEGIN_SRC emacs-lisp
-    (use-builtin org-checklist ;; org-contrib
-      :tags ORG
-      )
+  (use-builtin org-checklist ;; org-contrib
+    :tags ORG
+    :after org
+    :demand t)
 #+END_SRC
 
 *** DONE Tranclusion
@@ -1600,7 +1610,7 @@ Therefore, we have to modify the call to the =latexmk= command (which is therefo
   (use-builtin ox-latex
     :tags ORG LATEX
     :config
-    (setq org-latex-listings t
+    (setq org-latex-src-block-backend 'listings
           org-export-with-LaTeX-fragments t
           org-cite-export-processors '((latex biblatex) (t csl))
           org-latex-pdf-process (list "latexmk -shell-escape -bibtex -f -pdf %f"))
@@ -1738,16 +1748,14 @@ I also use capturing mechanism to save recipes and some interesting websites.
 #+begin_src emacs-lisp
   (use-package doct
     :tags ORG CAPTURE DESKTOP
-    :commands (doct)
-    :demand t)
+    :commands (doct doct-add-to))
 
   (use-builtin org-capture
     :tags ORG CAPTURE DESKTOP
     :if (file-directory-p cloud-org-root-dir)
     :commands (org-capture)
-    :demand t
-    :after doct
     :config
+    (require 'doct)
     (setq org-capture-templates
           (doct `(
                   ("Calendar"
@@ -1782,7 +1790,7 @@ I also use capturing mechanism to save recipes and some interesting websites.
                    :keys "C"
                    :type entry
                    :file ,(concat cloud-org-root-dir "todo/todo.org")
-                   :headline "To Sort"
+                   :headline "To sort"
                    :template-file ,(format "%s/third_parties/org-capture-templates/chat.org" user-emacs-directory))))))
 #+end_src
 
@@ -1959,10 +1967,8 @@ The only important bits are:
     :config
 
     ;; Baseline configuration
-    (setq org-deadline-warning-days 7
-          org-agenda-include-diary t
+    (setq org-agenda-include-diary t
           org-agenda-start-with-log-mode t
-          org-timeline-show-empty-dates t
           org-agenda-span 'day
           org-agenda-prefix-format '((agenda    . "• %?-2 i %-12.12:t ")
                                      (timeline  . "  %s")
@@ -2161,10 +2167,18 @@ It deviates from Sacha's blog solely on the states; as I am using my own org sta
     :bind* (
        <<keybindings-gen(table=org-mru-clock-keybindings)>>
     )
+
+    :hook
+    (org-after-todo-state-change . sacha/org-clock-out-if-waiting-or-pausing)
+    (org-after-todo-state-change . sacha/org-clock-in-if-starting)
+
     :init
     (setq org-mru-clock-how-many 100
           org-mru-clock-keep-formatting t
           org-clock-persist t)
+
+    (with-eval-after-load 'org
+      (org-clock-persistence-insinuate))
 
     (defun org-clock-in-advice ()
       "Set this task's status to 'CURRENT'."
@@ -2189,14 +2203,7 @@ It deviates from Sacha's blog solely on the states; as I am using my own org sta
                        (string= org-state "RUNNING"))
                    (not (string= org-last-state org-state))
                    (org-clock-is-active))
-          (org-clock-out))))
-
-    :hook
-    (org-after-todo-state-change . sacha/org-clock-out-if-waiting-or-pausing)
-    (org-after-todo-state-change . sacha/org-clock-in-if-starting)
-
-    :config
-    (org-clock-persistence-insinuate))
+          (org-clock-out)))))
 
   (use-package org-clock-convenience
     :tags ORG
@@ -2228,7 +2235,7 @@ This is why I use this configuration.
              (afile  (car (org-archive--compute-location
                            (or (org-entry-get nil "ARCHIVE" 'inherit) org-archive-location))))
              (buffer (or (find-buffer-visiting afile) (find-file-noselect afile))))
-        (apply ori-fn args)
+        (apply orig-fn args)
         (when fix-archive-p
           (with-current-buffer buffer
             (goto-char (point-max))
@@ -2361,7 +2368,7 @@ CLOSED: [2023-07-22 Sat 23:18]
 
     :hook
     (Info-mode . olivetti-mode)
-    (ewww-mode . olivetti-mode)
+    (eww-mode . olivetti-mode)
 
     :init
     (define-globalized-minor-mode global-olivetti-mode olivetti-mode
@@ -2402,7 +2409,7 @@ I am also using =pdf-view-restore= to keep track of where I was before closing e
     :functions
     (pdf-history-backward
      pdf-history-forward
-     pdf-links-action-perfom
+     pdf-links-action-perform
      pdf-links-isearch-link
      pdf-view-enlarge
      pdf-view-shrink
@@ -2524,7 +2531,7 @@ CLOSED: [2026-12-10 Thu 09:37]
 =emureader= provides functionalities to load all format, so I am using to load all type of documents except PDFs.
 This is due to the fact that - for now - it doesn't support annotations.
 
-#+begin_src emacs-lisp :tangle yes
+#+begin_src emacs-lisp
   (use-package emureader
     :tags DOCUMENT DESKTOP
     :demand t
@@ -2596,6 +2603,7 @@ In this section, the global note taking part is configured. It relies on =vulpea
       (my/vocab-highlight-maybe))
 
     :config
+    (add-to-list 'org-tags-exclude-from-inheritance "project")
     (setq vulpea-db-sync-directories `(,cloud-org-root-dir)
           vulpea-db-async-extraction 'full
           vulpea-db-parse-method 'single-temp-buffer
@@ -2669,7 +2677,7 @@ In this section, the global note taking part is configured. It relies on =vulpea
           org-refile-target-verify-function #'my-vulpea-refile-verify))
 
   (use-package vulpea-ui
-    :tags ORG USER )
+    :tags ORG USER)
 
   (use-package vulpea-agenda
     :ensure (:protocol ssh :type git :host github :repo "darcamo/vulpea-agenda")
@@ -2679,8 +2687,8 @@ In this section, the global note taking part is configured. It relies on =vulpea
     :custom
     (vulpea-agenda-tags '("agenda" "project"))
     :config
-    (vulpea-agenda-mode)
-    (add-to-list 'org-tags-exclude-from-inheritance "project"))
+    (require 'vulpea)
+    (vulpea-agenda-mode))
 
   (use-package vulpea-capf
     :ensure (:protocol ssh :type git :host github :repo "neonmei/vulpea-capf")
@@ -2868,7 +2876,7 @@ As I tend to read using a remarkable, I also added a helper to transfer the arti
 #+begin_src emacs-lisp
   (use-package org-noter
     :tags BIBLIOGRAPHY USER ORG DESKTOP
-    :commands (org-noter norg-noter-transfert-to-rm org)
+    :commands (org-noter norg-noter-transfer-to-rm org)
     :custom
     (org-noter-doc-split-fraction '(0.7 . 0.3))
 
@@ -2953,6 +2961,7 @@ The only configuration here is to activate it globally.
 
   (use-package undo-fu
     :tags UNDOING
+    :commands (undo-fu-only-undo undo-fu-only-redo)
     :custom
     (undo-limit        (* 5 1024 1024)) ;; 500kb
     (undo-strong-limit (* 2 1024 1024)) ;; 2mb
@@ -3177,8 +3186,7 @@ For now, I am using the default configuration.
 
     ;; The :init configuration is always executed (Not lazy!)
     :init
-    (marginalia-mode)
-    (setq marginalia-annotators '(marginalia-annotators-heavy marginalia-annotators-light nil)))
+    (marginalia-mode))
 #+end_src
 
 **** DONE Consult
@@ -3310,11 +3318,6 @@ Finally, my own snippets are stored in the directory =~/.emacs.d/third_parties/s
     :after yasnippet
     :demand t
     :config
-
-    ;; Add third parties snippets
-    (defvar third-parties-snippet-dir (format "%s/third_parties/snippets" user-emacs-directory)
-      "Directory containing my own snippets")
-
     (defun third-parties-snippets-initialize ()
       (add-to-list 'yas-snippet-dirs 'third-parties-snippet-dir t)
       (yas-load-directory third-parties-snippet-dir t))
@@ -3346,13 +3349,14 @@ Likely more specifics will come later
 #+begin_src emacs-lisp
   (use-package yas-autoinsert
     :tags COMPLETION
-    :after yasnippet
+    :after yasnippet-snippets
     :demand t
     :config
-
     (auto-insert-mode +1)
     (yas-autoinsert-mode +1)
-    (yas-autoinsert-register-all)
+
+    (yas-load-directory third-parties-snippet-dir nil)
+    (yas-autoinsert--register-all)
 
     ;; Force indentation to be fixed after insertion
     (defun yas-autoinsert--expand-buffer ()
@@ -3387,14 +3391,7 @@ It is a convenient package to have a more refined control of my workflow.
 
       :map minibuffer-local-map
       <<keybindings-gen(table=embark-minibuffer-keybindings)>>
-    )
-
-    :config
-    (setq embark-action-indicator
-  	(lambda (map &optional _target)
-            (which-key--show-keymap "Embark" map nil nil 'no-paging)
-            #'which-key--hide-popup-ignore-command)
-  	embark-become-indicator embark-action-indicator))
+    ))
 
 
   (use-package embark-consult
@@ -3788,7 +3785,7 @@ I also added the support of =scopeline= which provides an indicator about the sc
     :tags IDE PROGRAMMING TREE-SITTER
     :custom
     (treesit-font-lock-level 2)
-
+    :commands (treesit-ready-p)
     :preface
     (defun treesit-p ()
       "Check if Emacs was built with treesiter in a protable way."
@@ -3799,7 +3796,7 @@ I also added the support of =scopeline= which provides an indicator about the sc
     :ensure (:fetcher github :repo "emacs-tree-sitter/treesit-langs" :wait t)
     :custom (treesit-langs-bundle-version "0.12.329")
     :when (treesit-p)
-    :demand t
+    :commands (treesit-langs-install-grammars)   ; run by hand when you want to update
     :preface
     (cl-defun treesit-install-and-remap (lang &key url revision source-dir modes remap org-src)
       "Convenience function for installing and enabling a ts-* mode.
@@ -3830,8 +3827,7 @@ I also added the support of =scopeline= which provides an indicator about the sc
 
   (use-package scopeline
     :tags IDE PROGRAMMING TREE-SITTER
-    :after tree-sitter
-    :config (add-hook 'tree-sitter-mode-hook #'scopeline-mode))
+    :hook ((python-ts-mode c-ts-mode c++-ts-mode qml-ts-mode) . scopeline-mode))
 #+end_src
 
 ** DONE LSP general configuration
@@ -3872,7 +3868,7 @@ CLOSED: [2021-01-03 Sun 21:28]
     (add-to-list 'eglot-server-programs
                  '((qml-mode qml-ts-mode)                  . ("qml-language-server")))
     (add-to-list 'eglot-server-programs
-                 '((markdown-mode text-mode org-mode)      . ("harper-ls" "--stdio")))
+                 '((markdown-mode md-ts-mode text-mode org-mode)      . ("harper-ls" "--stdio")))
 
     (setq-default eglot-workspace-configuration
                   '(:basedpyright (:typeCheckingMode "recommended")
@@ -4141,7 +4137,7 @@ However, I had to do extra-configurations to have outline support and a better f
       (save-excursion
         (nxml-mode)
         (goto-char begin)
-        (while (search-forward-regexp "\>[ \\t]*\<" nil t)
+        (while (search-forward-regexp ">[ \t]*<" nil t)
           (backward-char) (insert "\n"))
         (indent-region begin end))))
 #+end_src
@@ -4180,7 +4176,7 @@ For now, I know/use only files with extension ~rc~ or ~conf~.
 #+begin_src emacs-lisp
   (use-package config-general-mode
     :tags PROGRAMMING CONFIGURATION
-    :mode ("\\.conf$" "\\.*rc$"))
+    :mode ("\\.conf\\'" "/\\.[^/]*rc\\'"))
 #+end_src
 
 *** DONE Apache
@@ -4228,7 +4224,7 @@ I also use =yaml-tomato= to get the path at the current point which helps the ac
 #+begin_src emacs-lisp
   (use-package yaml-mode
     :tags PROGRAMMING CONFIGURATION
-    :mode (".yaml$")
+    :mode ("\\.ya?ml\\'")
     :hook
     (yaml-mode . yaml-mode-outline-hook)
 
@@ -4287,7 +4283,7 @@ To do so, I actually use Emacs and rely on =vimrc-mode=.
 #+begin_src emacs-lisp
   (use-package vimrc-mode
     :tags PROGRAMMING CONFIGURATION
-    :mode ("^\\.vimrc\\'" "/etc/vim/vimrc"))
+    :mode ("/\\.vimrc\\'" "/etc/vim/vimrc\\'"))
 #+end_src
 
 *** DONE GIT
@@ -4303,9 +4299,9 @@ I use a dedicated mode for each type.
   (use-package git-modes
     :tags PROGRAMMING CONFIGURATION VC
     :mode
-    ("/\.gitconfig\'"    . gitconfig-mode)
-    ("/vcs/gitconfig\'"  . gitconfig-mode)
-    ("/\.dockerignore\'" . gitignore-mode))
+    ("/\\.gitconfig\\'"    . gitconfig-mode)
+    ("/vcs/gitconfig\\'"   . gitconfig-mode)
+    ("/\\.dockerignore\\'" . gitignore-mode))
 #+end_src
 
 *** DONE Dockerfile
@@ -4464,9 +4460,10 @@ Identify =.h= files as C++ files instead of C. To enable =c++-mode= manually, ty
 #+BEGIN_SRC emacs-lisp
   (use-package clang-format
     :tags PROGRAMMING C CPP
-    :bind (
+    :commands (clang-format-region clang-format-buffer)
+    :bind (:map c-mode-base-map (
       <<keybindings-gen(table=clang-format-entry-keybindings)>>
-    ))
+    )))
 #+END_SRC
 
 ***** Set code style
@@ -4531,7 +4528,7 @@ I strongly rely on LSP, so the configuration consists mainly on loading major mo
 
   (use-package groovy-mode
     :tags PROGRAMMING JAVA GROOVY
-    :mode ("\.groovy$" "\.gradle$")
+    :mode ("\\.groovy\\'" "\\.gradle\\'")
     :interpreter ("gradle" "groovy")
     :hook
     (groovy-mode .  (lambda () (inf-groovy-keys)))
@@ -4604,7 +4601,7 @@ Finally, I use =numpydoc= to deal with the documentation.
   (use-builtin python
     :tags PROGRAMMING PYTHON
     :bind (
-      :map python-mode-map
+      :map python-base-mode-map
       <<keybindings-gen(table=python-entry-keybindings)>>
     )
 
@@ -4642,8 +4639,7 @@ Finally, I use =numpydoc= to deal with the documentation.
     :ensure (python-tdd-mode :type git :host github :repo "seblemaguer/python-tdd-mode" :branch "fix_global_conflict")
     :tags PROGRAMMING PYTHON
     :hook (python-ts-mode . python-tdd-mode)
-    :bind (
-      :map python-tdd-mode-command-map
+    :bind (:map python-tdd-mode-command-map
       <<keybindings-gen(table=python-tdd-entry-keybindings)>>
     )
 
@@ -4794,7 +4790,7 @@ CLOSED: [2025-03-02 Sun 21:15]
           clutch-jdbc-rpc-timeout-seconds 15)
 
     (defun clutch-insert-sqlite-table-list-query ()
-      """Helper to generate and insert the query to list all the tables in a SQLite databse."""
+      "Insert a query listing all the tables of a SQLite database."
       (interactive)
       (insert "SELECT name FROM sqlite_schema WHERE type ='table' AND name NOT LIKE 'sqlite_%';")))
 
@@ -4999,7 +4995,7 @@ Therefore, it is activated by default for latex but not for org files.
     :after tex
     :commands (xenops-mode xenops-doctor)
     :hook
-    (latex-mode . xenops-mode))
+    (LaTeX-mode . xenops-mode))
 #+end_src
 
 *** DONE Overleaf
@@ -5018,13 +5014,6 @@ As a result, I am using 2 packages: =overleaf.el= to do live editing, =git-overl
     ;; :hook (LaTeX-mode . overleaf-mode)
 
     :config
-    ;; Example: load/save cookies from GPG encrypted file.
-    ;;          (remove the .gpg extension to save unencrypted)
-    (let ((cookie-file "~/.overleaf-cookies.gpg"))
-      (setq overleaf-save-cookies (overleaf-save-cookies-to-file cookie-file)
-            overleaf-cookies (overleaf-read-cookies-from-file cookie-file)))
-
-    ;; Example: load cookies from firefox
     (setq overleaf-cookies `((".overleaf.com"
                               ,(format "overleaf_session2=%S"
                                        (keepass-get-password keepass-db "overleaf-api"))
@@ -5041,9 +5030,8 @@ As a result, I am using 2 packages: =overleaf.el= to do live editing, =git-overl
     :after auctex
     :ensure t
     :config
-    (let ((cookie-file "~/.overleaf-cookies.gpg"))
-      (setopt git-overleaf-auth-backend 'firefox-cookies
-              git-overleaf-cookie-storage "~/.overleaf-cookies.gpg")))
+    (setopt git-overleaf-auth-backend 'firefox-cookies
+            git-overleaf-cookie-storage "~/.overleaf-cookies.gpg"))
 #+end_src
 
 ** DONE Bibtex
@@ -5159,6 +5147,9 @@ I just added =grip-mode= to have a proper preview of the file.
     :commands (grip-mode)
     :bind (
       :map markdown-mode-command-map (
+        <<keybindings-gen(table=grip-mode-entry-keybindings)>>
+      )
+      :map md-ts-mode-map (
         <<keybindings-gen(table=grip-mode-entry-keybindings)>>
     )))
 #+end_src
@@ -5942,9 +5933,6 @@ Also, I am using the configuration of =smerge-mode= from https://github.com/alph
 
   (use-builtin smerge-mode
     :tags DIFF
-    :hook
-    (prog-mode . smerge-mode)
-
     :config
     (defhydra unpackaged/smerge-hydra
       (:color pink :hint nil :post (smerge-auto-leave))
@@ -6034,7 +6022,7 @@ I am using syncthing as sharing system. Visualising the status on emacs is prett
   (use-package syncthing
     :tags DESKTOP FILE_MANAGEMENT
     :custom
-    (syncthing-default-server-token syncthing-api-key))
+    (syncthing-default-server-token (bound-and-true-p syncthing-api-key)))
 #+END_SRC
 
 * DONE Online [100%]
@@ -6095,7 +6083,7 @@ Because I need a break once and a while at work, I load both files on my work ma
     :after elfeed
     :demand t
     :commands (elfeed-org)
-    :init
+    :config
     (defvar rss-files (list (concat cloud-org-root-dir "perso/configuration/rss.org"))
       "RSS ORG filename defined based on the type of machine I am using (pro or other!)")
 
@@ -6463,9 +6451,6 @@ I also redesigned the header buffer.
       (message-dont-reply-to-names #'mu4e-personal-or-alternative-address-p)
 
       ;; Gui
-      (mu4e-view-show-addresses t)
-      (mu4e-view-show-images t)
-      (mu4e-view-use-gnus t)
       (mu4e-use-fancy-chars t)
 
       ;; headers
@@ -6983,9 +6968,8 @@ I use matrix a lot, so I use =ement= as a client.
         (when (and (stringp body)
                    (not (s-starts-with? "#" room-name)))
           ;; If event has no body, it was probably redacted or something, so don't notify.
-          (truncate-string-to-width body 60)
           (sauron-add-event
-           (intern room-name) 2 body
+           (intern room-name) 2 (truncate-string-to-width body 60)
            (lambda () (ement-room-view room session))))))
     (advice-add 'ement-notify--notifications-notify :override #'ement-notify--notifications-sauron))
 #+END_SRC
@@ -7495,12 +7479,9 @@ Using =atomic-chrome= coupled with the ~GhostText~ addon, I edit such text in Em
     :commands
     (atomic-chrome-start-server)
 
-    :bind (
+    :bind (:map atomic-chrome-edit-mode-map (
       <<keybindings-gen(table=atomic-chrome-keybindings)>>
-
-     :map atomic-chrome-edit-mode-map
-       ("C-c C-c" . nil)
-    )
+    ))
     :config
     (setq-default atomic-chrome-extension-type-list '(atomic-chrome)))
 #+end_src
@@ -7842,7 +7823,7 @@ I prefere to use my own fork as I would like to expand a bit more the rendering.
       "Edit the current file as root"
       (interactive)
       (let ((position (point))
-            ((file (or buffer-file-name (user-error "Buffer has no file")))))
+            (file (or buffer-file-name (user-error "Buffer has no file"))))
         (find-file
          (if (file-remote-p file)
              (let ((vec (tramp-dissect-file-name file)))
@@ -7887,12 +7868,13 @@ CLOSED: [2023-09-18 Mon 16:36]
 If this program is installed, we can use the emacs wrapper to facilitate the conversion between units inside a buffer.
 
 #+begin_src emacs-lisp
-(when (executable-find "units")
-  (use-package units-mode
-    :tags HELPERS
-    :hook text-mode
-    :config
-    (local-set-key (kbd "C-c u") 'units-convert-region-and-insert)))
+  (when (executable-find "units")
+    (use-package units-mode
+      :tags HELPERS
+      :hook text-mode
+      :bind (:map text-mode-map (
+        ("C-c u" . units-convert-region-and-insert)
+      ))))
 #+end_src
 
 *** DONE Open Street Map
@@ -7970,7 +7952,7 @@ Also, it may be useful to modify the variable =OLLAMA_MODELS= in the service fil
         <<keybindings-gen(table=ellama-entry-keybindings)>>
       )
 
-      :hook (org-ctrl-c-ctrl-c-hook . ellama-chat-send-last-message)
+      :hook (org-ctrl-c-ctrl-c . ellama-chat-send-last-message)
       :config
       (require 'llm-ollama)
       (setopt ellama-provider
@@ -8016,10 +7998,15 @@ Add helpers to support QR codes in emacs
     :defer t
     :commands qrencode--encode-to-buffer
     :init
+    (defvar my-blog-base-url nil
+      "Base URL of my blog, used to turn /relative links into full URLs.")
+
     (defun my-org-link-as-url (link)
       "Return the final URL for LINK."
       (cond
        ((string-match "^/" link)
+        (unless my-blog-base-url
+          (user-error "Set `my-blog-base-url' to export relative links"))
         (concat my-blog-base-url (replace-regexp-in-string "^/" "" link)))
        ((string-match "^\\(https://\\|file:\\)" link)
         link)
@@ -8275,7 +8262,7 @@ Finally, I like to know which buffer I am currently using, and the package ~auto
     :config
     ;; ensure org-indent face is properly hidden
     (when (boundp 'auto-dim-other-buffers-affected-faces)
-      (push '(org-indent . auto-dim-other-buffers-hide-face)
+      (push '(org-indent . auto-dim-other-buffers-hide)
             auto-dim-other-buffers-affected-faces)))
 #+end_src
 
@@ -8843,7 +8830,7 @@ CLOSED: [2023-11-25 Sat 10:00]
     (transient-define-prefix my-matcha-profiler ()
        "Profiler"
        [["Profiler"
-         <<transient-keybindings-gen(table=flycheck-diagnosis-menu-bindings)>>
+         <<transient-keybindings-gen(table=profiler-menu-bindings)>>
        ]])
 
     (transient-define-prefix my-matcha-flycheck ()

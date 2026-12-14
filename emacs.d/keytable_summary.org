@@ -182,30 +182,30 @@
 :END:
 
 #+NAME: pdf-tools-keybindings
-| Key     | Function                                           | Description |
-|---------+----------------------------------------------------+-------------|
-| ?       | pdf-tools-hydra/body                               |             |
-| <s-spc> | pdf-view-scroll-down-or-next-page                  |             |
-| <C-s>   | isearch-forward                                    |             |
-| g       | pdf-view-first-page                                |             |
-| G       | pdf-view-last-page                                 |             |
-| l       | image-forward-hscroll                              |             |
-| h       | image-backward-hscroll                             |             |
-| j       | pdf-view-next-page                                 |             |
-| k       | pdf-view-previous-page                             |             |
-| e       | pdf-view-goto-page                                 |             |
-| u       | pdf-view-revert-buffer                             |             |
-| al      | pdf-annot-list-annotations                         |             |
-| ad      | pdf-annot-delete                                   |             |
-| aa      | pdf-annot-attachment-dired                         |             |
-| am      | pdf-annot-add-markup-annotation                    |             |
-| at      | pdf-annot-add-text-annotation                      |             |
-| y       | pdf-view-kill-ring-save                            |             |
-| i       | pdf-misc-display-metadata                          |             |
-| I       | pdffontetc-display-combined-metadata-and-font-info |             |
-| s       | pdf-occur                                          |             |
-| b       | pdf-view-set-slice-from-bounding-box               |             |
-| r       | pdf-view-reset-slice                               |             |
+| Key   | Function                                           | Description |
+|-------+----------------------------------------------------+-------------|
+| ?     | pdf-tools-hydra/body                               |             |
+| s-SPC | pdf-view-scroll-down-or-next-page                  |             |
+| C-s   | isearch-forward                                    |             |
+| g     | pdf-view-first-page                                |             |
+| G     | pdf-view-last-page                                 |             |
+| l     | image-forward-hscroll                              |             |
+| h     | image-backward-hscroll                             |             |
+| j     | pdf-view-next-page                                 |             |
+| k     | pdf-view-previous-page                             |             |
+| e     | pdf-view-goto-page                                 |             |
+| u     | pdf-view-revert-buffer                             |             |
+| al    | pdf-annot-list-annotations                         |             |
+| ad    | pdf-annot-delete                                   |             |
+| aa    | pdf-annot-attachment-dired                         |             |
+| am    | pdf-annot-add-markup-annotation                    |             |
+| at    | pdf-annot-add-text-annotation                      |             |
+| y     | pdf-view-kill-ring-save                            |             |
+| i     | pdf-misc-display-metadata                          |             |
+| I     | pdffontetc-display-combined-metadata-and-font-info |             |
+| s     | pdf-occur                                          |             |
+| b     | pdf-view-set-slice-from-bounding-box               |             |
+| r     | pdf-view-reset-slice                               |             |
 
 #+NAME: pdf-tools-hydra-move-keybindings
 | Key | Function                       | Label        | Options    | Description |
@@ -247,12 +247,12 @@
 | y   | pdf-view-kill-ring-save         | Yank   |             |
 
 #+NAME: pdf-tools-hydra-search-keybindings
-| Key | Function                | Label       | Description |
-|-----+-------------------------+-------------+-------------|
-| s   | pdf-occur               | Search      |             |
-| o   | pdf-outline             | Outline     |             |
-| F   | pdf-links-action-perfom | Link        |             |
-| f   | pdf-links-isearch-link  | Search link |             |
+| Key | Function                 | Label       | Description |
+|-----+--------------------------+-------------+-------------|
+| s   | pdf-occur                | Search      |             |
+| o   | pdf-outline              | Outline     |             |
+| F   | pdf-links-action-perform | Link        |             |
+| f   | pdf-links-isearch-link   | Search link |             |
 
 #+NAME: pdf-tools-hydra-diverse-keybindings
 | Key | Function                  | Label         | Description |
@@ -586,12 +586,12 @@
 | F   | (ert :failed) | failed |             |
 
 #+NAME: elisp-mode-hydra-doc-keybindings
-| Key | Function              | Label       | Description |
-|-----+-----------------------+-------------+-------------|
-| d   | describe-foo-at-point | thing-at-pt |             |
-| f   | describe-function     | function    |             |
-| v   | describe-variable     | variable    |             |
-| i   | info-lookup-symbol    | info lookup |             |
+| Key | Function           | Label       | Description |
+|-----+--------------------+-------------+-------------|
+| d   | helpful-at-pt      | thing-at-pt |             |
+| f   | describe-function  | function    |             |
+| v   | describe-variable  | variable    |             |
+| i   | info-lookup-symbol | info lookup |             |
 
 ** C/C++
 :PROPERTIES:
@@ -719,9 +719,9 @@
 :ID:       a836c0cd-8dc3-42f1-8b59-0140bca2dc41
 :END:
 #+NAME: github-review-entry-keybindings
-| Key   | Function                        | Description |
-|-------+---------------------------------+-------------|
-| C-x r | github-review-forge-pr-at-point |             |
+| Key     | Function                        | Description |
+|---------+---------------------------------+-------------|
+| C-c g r | github-review-forge-pr-at-point |             |
 
 #+NAME: github-review-diff-keybindings
 | Key   | Function                         | Description |
@@ -1088,6 +1088,7 @@
 #+NAME: atomic-chrome-keybindings
 | Key     | Function                           | Description |
 |---------+------------------------------------+-------------|
+| C-c C-c | nil                                |             |
 | S-c C-c | atomic-chrome-close-current-buffer |             |
 
 ** Shell execution
@@ -1194,8 +1195,7 @@
 |-----+-------------------------------+-----------------+-------------|
 | c   | org-capture                   | Capture         |             |
 | h   | org-web-tools-read-url-as-org | Get URL to org  |             |
-| F   | org-gcal-fetch                | Fetch Calendars |             |
-| y   | org-gcal-sync                 | Sync. Calendars |             |
+| y   | org-caldav-sync               | Sync. Calendars |             |
 
 #+NAME: emacs-helper-main-keybindings
 | Key | Function           | Label             | Description                                                 |

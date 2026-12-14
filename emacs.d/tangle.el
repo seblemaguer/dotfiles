@@ -59,7 +59,7 @@
 (use-package compat :ensure (:wait t))
 (use-package org-contrib :ensure (:wait t))
 
-(unload-feature 'eldoc t)
+(when (featurep 'eldoc) (unload-feature 'eldoc t))
 (setq custom-delayed-init-variables '())
 (defvar global-eldoc-mode nil)
 
