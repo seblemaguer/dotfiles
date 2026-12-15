@@ -1731,6 +1731,21 @@ There is also a nice way to have the SSH config file using org-mode and then exp
     :demand t)
 #+end_src
 
+*** DONE Dispatch
+CLOSED: [2026-12-15 Tue 10:57]
+The default org-dispatch is a bit messy as I have too many exporting tools.
+I used claude to generate =transient-org-dispatch= to substitute the default dispatch by a transient navigation menu.
+
+#+begin_src emacs-lisp
+  (use-package transient-org-dispatch
+    :ensure (transient-org-dispatch :protocol ssh :type git :host github :repo "seblemaguer/transient-org-dispatch")
+    :tags ORG
+    :after org
+    :bind (:map org-mode-map (
+       ("C-c C-e" . transient-org-dispatch)
+    )))
+#+end_src
+
 ** DONE Accessing
 CLOSED: [2021-01-03 Sun 15:24]
 :PROPERTIES:
@@ -7166,8 +7181,13 @@ It is connected to =youtube-dl= to download the video.
       "Download video at point"
       (interactive)
       (let* ((video (ytdious-get-current-video))
-             (id    (ytdious-video-id video)))
-        (youtube-dl (concat "https://www.youtube.com/watch?v=" id))))
+             (id    (ytdious-video-id-fun video))
+             (default-directory (expand-file-name "~/Downloads/")))
+        (start-process "ytdious yt-dlp"
+                       "*ytdious-download*"
+                       "yt-dlp"
+                       (concat "https://www.youtube.com/watch?v=" id))
+        (message "Downloading %s to ~/Downloads/ (see *ytdious-download*)" id)))
 
     (defun ytdious-watch ()
       "Stream video at point in mpv."
