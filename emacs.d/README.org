@@ -2674,9 +2674,8 @@ In this section, the global note taking part is configured. It relies on =vulpea
           (goto-char (point-min))
           (let* ((tags (vulpea-buffer-tags-get))
                  (original-tags tags))
-            (if (vulpea-project-p)
-                (setq tags (cons "project" tags))
-              (setq tags (remove "project" tags)))
+            (when (vulpea-project-p)
+                (setq tags (cons "project" tags)))
 
             ;; cleanup duplicates
             (setq tags (seq-uniq tags))
