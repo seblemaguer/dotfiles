@@ -5829,6 +5829,20 @@ I also replace a base deletion by moving the files/directories to the trash.
   (use-package dirvish
     :ensure  (dirvish :type git :host github :repo "seblemaguer/dirvish" :branch "fix_yank")
     :tags FILE_MANAGEMENT DIRED
+    :preface
+    (defun dired-open-externally ()
+      "Open the marked files (or the file at point) with the default application."
+      (interactive)
+      (dolist (file (dired-get-marked-files))
+        (call-process (if (eq system-type 'darwin) "open" "xdg-open")
+                      nil 0 nil file)))
+
+    (defun dired-emms-play ()
+      "Play the marked files (or the file at point) with EMMS."
+      (interactive)
+      (require 'emms)
+      (emms-play-dired))
+
     :init
     ;; Let Dirvish take over Dired globally
     (dirvish-override-dired-mode)
