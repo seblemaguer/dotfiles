@@ -532,6 +532,7 @@ This plugin is in charge to managing the communication and avoid any cycle.
   (use-builtin sauron-mode-line
     :load-path default-plugin-dir
     :tags CORE NOTIFICATION
+    :commands sauron-mode-line-start-hidden
     :hook (elpaca-after-init . sauron-mode-line-start-hidden)
     :config
     (setq sauron-event-added-functions 'sauron-mode-line-notifier-from-sauron))
@@ -767,16 +768,15 @@ Finally, =ddp= is used to supper query-based search in the buffer (this depends 
     ;; if using a persistence/restoration mechanism, the restoration of
     ;; trail-ring must happen before trail-mode is enabled
     :after savehist
+    :demand t
     :custom
     (trail-mark-around-functions '(xref-find-definitions xref-find-references))
     (trail-ring-max 100)
-
-    :init
-    (trail-mode)
-
-    :bind(
+    :bind (
       <<keybindings-gen(table=trail-entry-keybindings)>>
-    ))
+    )
+    :config
+    (trail-mode))
 
   (use-package float-narrow-indirect
     :ensure (:host github :repo "yibie/float-narrow-indirect")
@@ -795,9 +795,9 @@ Finally, =ddp= is used to supper query-based search in the buffer (this depends 
   (use-builtin savehist
     :tags CORE NAVIGATION
     :init
-    (savehist-mode)
     (setq savehist-additional-variables
-          '(trail-ring)))
+          '(trail-ring))
+    (savehist-mode))
 
   (use-package move-text
     :tags CORE NAVIGATION
@@ -811,7 +811,7 @@ Finally, =ddp= is used to supper query-based search in the buffer (this depends 
     :tags CORE NAVIGATION
     :init
     (define-globalized-minor-mode global-locs-and-refs-mode locs-and-refs-mode
-      (locs-and-refs-mode)))
+      locs-and-refs-mode))
 
   (use-package ddp
     :tags CORE NAVIGATION)
@@ -2570,6 +2570,7 @@ This is due to the fact that - for now - it doesn't support annotations.
     ;; Emureader is not yet read to be my PDF viewer
     (setq auto-mode-alist (delete '("\\.pdf\\'" . emureader-mode) auto-mode-alist)))
 #+end_src
+
 * DONE Notes taking & academic organizing [100%]
 :PROPERTIES:
 :ID:       17c49933-86c7-477e-a7a2-ded9e09c313c
@@ -3566,17 +3567,16 @@ I also rely on =fancy-compilation= to enhance the the output in the compilation 
        <<hydra-keybindings-gen(table=compilation-hydra-keybindings)>>
      )))
 
-    :init
-    (setq compilation-scroll-output t)
-
     :config
 
     ;; Auto close if success
     (defun my-compile-autoclose (buffer string)
       "Auto close compile log if there are no errors"
-      (when (and (not (string-match-p (buffer-name buffer) "*grep*"))
-                 (string-match "finished" string))
-        (delete-window (get-buffer-window buffer t))
+      (when (and (not (string-match-p "\\*grep\\*" (buffer-name buffer)))
+                 (string-match-p "finished" string))
+        (let ((win (get-buffer-window buffer t)))
+          (when (window-live-p win)
+            (ignore-errors (delete-window win))))
         (bury-buffer-internal buffer)))
     (add-to-list 'compilation-finish-functions #'my-compile-autoclose)
 
@@ -7017,7 +7017,9 @@ This section provides three helper functions to connect/disconnect all my chatti
     "Routine to start all chats."
     (interactive)
     ;; (circe-start)
-    (ement-start)
+    (if (fboundp 'ement-start)
+        (ement-start)                     ; defined in private config?
+      (call-interactively #'ement-connect))
     (telega)
     (slack-start))
 
@@ -7026,15 +7028,16 @@ This section provides three helper functions to connect/disconnect all my chatti
     (interactive)
 
     ;; (circe-command-GQUIT "time to go back to the real life")
-    (telega-kill t)
-    (slack-ws-close)
-    (ement-disconnect)
+    (when (fboundp 'telega-kill) (telega-kill t))
+    (when (fboundp 'slack-ws-close) (slack-ws-close))
+    (when (bound-and-true-p ement-sessions)
+      (ement-disconnect (mapcar #'cdr ement-sessions)))
 
     ;; Clean buffers
     (dolist (buf (buffer-list))
       (cond ((string-prefix-p "*Slack " (buffer-name buf))
              (kill-buffer buf))
-            ((string= (with-current-buffer buf major-mode) "circe-mode")
+            ((with-current-buffer buf (derived-mode-p 'circe-mode))
              (kill-buffer buf)))))
 
   (global-set-key (kbd "S-<f2>") 'communication-start)
