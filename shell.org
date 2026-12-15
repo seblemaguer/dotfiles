@@ -10,163 +10,215 @@
 
 * Profile
 #+begin_src shell :results output replace :tangle ~/.profile
-  #!/bin/sh
-  #-*- mode: sh; -*-
+  # ~/.profile -- POSIX sh; works when sourced by sh/dash, bash and zsh.
+  # Safe to source multiple times.
+
+  ###################################################################################
+  ### Helpers
+  ###################################################################################
+  # _prof_prepend VAR DIR -- put DIR at the front of the colon list VAR.
+  # Idempotent, moves an existing DIR to the front, skips missing dirs,
+  # never creates empty entries.
+  _prof_prepend() {
+      [ -d "$2" ] || return 0
+      eval "_prof_cur=\${$1-}"
+      _prof_cur=":$_prof_cur:"
+      while :; do
+          case $_prof_cur in
+              ,*":$2:"*) _prof_cur="${_prof_cur%%:"$2":*}:${_prof_cur#*:"$2":}" ;;
+              ,*) break ;;
+          esac
+      done
+      _prof_cur=${_prof_cur#:}
+      _prof_cur=${_prof_cur%:}
+      eval "export $1=\"\$2\${_prof_cur:+:\$_prof_cur}\""
+  }
 
   ###################################################################################
   ### Entry point
   ###################################################################################
-  export USER_ENV_DIR=$HOME/environment/local
-  export USER_WORKTOOLS_DIR=$HOME/work/tools/local
-  export USER_WORKOWNTOOLS_DIR=$HOME/work/maintained_tools/local
+  export USER_ENV_DIR="$HOME/environment/local"
+  export USER_WORKTOOLS_DIR="$HOME/work/tools/local"
+  export USER_WORKOWNTOOLS_DIR="$HOME/work/maintained_tools/local"
 
   ###################################################################################
-  ### Tools variable
+  ### Tools variables
   ###################################################################################
 
-  # Python part
+  # Python
   export PYTHON=python3
 
-  # Perl part
-  export PERL5LIB=$USER_ENV_DIR/perl:$USER_WORKTOOLS_DIR/perl:$USER_WORKOWNTOOLS_DIR/perl:$PERL5LIB
-  export PERL5LIB=$PERL5LIB:$USER_ENV_DIR/perl/lib/perl5/darwin-thread-multi-2level/
+  # Perl (local::lib layout; lowest priority first)
+  _prof_prepend PERL5LIB "$USER_WORKOWNTOOLS_DIR/perl"
+  _prof_prepend PERL5LIB "$USER_WORKTOOLS_DIR/perl"
+  _prof_prepend PERL5LIB "$USER_ENV_DIR/perl"
+  _prof_prepend PERL5LIB "$USER_ENV_DIR/perl/lib/perl5"
   export PERL_MB_OPT="--install_base \"$USER_ENV_DIR/perl\""
   export PERL_MM_OPT="INSTALL_BASE=$USER_ENV_DIR/perl"
 
-  # Groovy part
-  export GROOVY_HOME="/usr/share/groovy"
+  # Groovy (SDKMAN overrides this below if it manages Groovy)
+  if [ -z "${GROOVY_HOME-}" ] && [ -d /usr/share/groovy ]; then
+      export GROOVY_HOME=/usr/share/groovy
+  fi
 
-  # Go part
-  export GOPATH=$USER_ENV_DIR/go
+  # Go
+  export GOPATH="$USER_ENV_DIR/go"
 
-  # NPM part
-  NPM_PACKAGES="${USER_ENV_DIR}/npm_packages"
-  export NODE_PATH="$NPM_PACKAGES/lib/node_modules:$NODE_PATH"
+  # npm
+  NPM_PACKAGES="$USER_ENV_DIR/npm_packages"
+  export NPM_CONFIG_PREFIX="$NPM_PACKAGES"
+  _prof_prepend NODE_PATH "$NPM_PACKAGES/lib/node_modules"
+
+  # Ruby
+  export GEM_HOME="$USER_ENV_DIR/gems"
+
+  # NLTK
+  export NLTK_DATA="$HOME/.cache/nltk"
 
   ###################################################################################
   ### Path variables
   ###################################################################################
 
-  # Main path variable
-  export PATH=${HOME}/bin:${HOME}/environment/local/bin:$PATH
-  export PATH=$USER_WORKTOOLS_DIR/bin/:$USER_WORKOWNTOOLS_DIR/bin/:$PATH
-  export PATH=$USER_WORKTOOLS_DIR/share/matlab/bin:$PATH
-  export PATH=$HOME/.local/bin:$PATH
-  export PATH=$USER_ENV_DIR/go/bin:$PATH
-  export PATH=$NPM_PACKAGES/bin:$PATH
+  # Executables -- lowest priority first; each line goes in front.
+  _prof_prepend PATH "$USER_WORKTOOLS_DIR/share/matlab/bin"
+  _prof_prepend PATH "$USER_WORKOWNTOOLS_DIR/bin"
+  _prof_prepend PATH "$USER_WORKTOOLS_DIR/bin"
+  _prof_prepend PATH "$USER_ENV_DIR/perl/bin"
+  _prof_prepend PATH "$GOPATH/bin"
+  _prof_prepend PATH "$NPM_PACKAGES/bin"
+  _prof_prepend PATH "$GEM_HOME/bin"
+  _prof_prepend PATH "$USER_ENV_DIR/bin"
+  _prof_prepend PATH "$HOME/.local/bin"
+  _prof_prepend PATH "$HOME/bin"
 
-  # Libraries
-  export DYLD_LIBRARY_PATH=$USER_ENV_DIR/lib:$USER_WORKTOOLS_DIR/lib:$USER_WORKOWNTOOLS_DIR/lib:/usr/local/opt/icu4c/lib/:$HOME/.local/lib:$DYLD_LIBRARY_PATH
-  export LD_LIBRARY_PATH=$USER_ENV_DIR/lib:$USER_WORKTOOLS_DIR/lib:$USER_WORKOWNTOOLS_DIR/lib:/usr/local/opt/icu4c/lib/:$HOME/.local/lib:$LD_LIBRARY_PATH
-  export LIBRARY_PATH=$USER_ENV_DIR/lib:$USER_WORKTOOLS_DIR/lib:$USER_WORKOWNTOOLS_DIR/lib:/usr/local/opt/icu4c/lib/:$HOME/.local/lib:$LIBRARY_PATH
-  export PKG_CONFIG_PATH=$USER_ENV_DIR/lib/pkgconfig:$USER_WORKTOOLS_DIR/lib/pkgconfig:$USER_WORKOWNTOOLS_DIR/lib/pkgconfig:$PKG_CONFIG_PATH
+  # Libraries. Runtime search path is opt-out: set PROFILE_RUNTIME_LIBS=0 to skip it.
+  case "$(uname -s 2>/dev/null)" in
+      Darwin) _prof_rtvar=DYLD_FALLBACK_LIBRARY_PATH ;;
+      ,*)      _prof_rtvar=LD_LIBRARY_PATH ;;
+  esac
+  for _prof_d in \
+      "$HOME/.local/lib" \
+          /usr/local/opt/icu4c/lib \
+          /opt/homebrew/opt/icu4c/lib \
+          "$USER_WORKOWNTOOLS_DIR/lib" \
+          "$USER_WORKTOOLS_DIR/lib" \
+          "$USER_ENV_DIR/lib"
+  do
+      _prof_prepend LIBRARY_PATH "$_prof_d"
+      if [ "${PROFILE_RUNTIME_LIBS:-1}" = 1 ]; then
+          _prof_prepend "$_prof_rtvar" "$_prof_d"
+      fi
+  done
+  for _prof_d in \
+      "$USER_WORKOWNTOOLS_DIR/lib/pkgconfig" \
+          "$USER_WORKTOOLS_DIR/lib/pkgconfig" \
+          "$USER_ENV_DIR/lib/pkgconfig"
+  do
+      _prof_prepend PKG_CONFIG_PATH "$_prof_d"
+  done
 
-  # Include path
-  export CPATH=$USER_ENV_DIR/include:$USER_WORKTOOLS_DIR/include:$USER_WORKOWNTOOLS_DIR/include:/usr/include/jsoncpp/:$CPATH
-  export C_INCLUDE_PATH=$USER_ENV_DIR/include:$USER_WORKTOOLS_DIR/include:$USER_WORKOWNTOOLS_DIR/include:/usr/include/jsoncpp/:$C_INCLUDE_PATH
-  export CPLUS_INCLUDE_PATH=$USER_ENV_DIR/include:$USER_WORKTOOLS_DIR/include:$USER_WORKOWNTOOLS_DIR/include:/usr/include/jsoncpp/:$CPLUS_INCLUDE_PATH
+  # Headers (CPATH covers C, C++ and ObjC)
+  for _prof_d in \
+      /usr/include/jsoncpp \
+          "$USER_WORKOWNTOOLS_DIR/include" \
+          "$USER_WORKTOOLS_DIR/include" \
+          "$USER_ENV_DIR/include"
+  do
+      _prof_prepend CPATH "$_prof_d"
+  done
 
-  # Manpage
-  export MANPATH=$USER_ENV_DIR/share/man:$USER_WORKTOOLS_DIR/share/man:$USER_WORKOWNTOOLS_DIR/share/man:$NPM_PACKAGES/share/man:$MANPATH
-  export INFOPATH=$USER_ENV_DIR/share/info:$INFOPATH
+  # Man / info pages
+  for _prof_d in \
+      "$NPM_PACKAGES/share/man" \
+          "$USER_WORKOWNTOOLS_DIR/share/man" \
+          "$USER_WORKTOOLS_DIR/share/man" \
+          "$USER_ENV_DIR/share/man"
+  do
+      _prof_prepend MANPATH "$_prof_d"
+  done
+  _prof_prepend INFOPATH "$USER_ENV_DIR/share/info"
+  # A trailing ":" means "also search the system defaults".
+  case "${MANPATH-}"  in ''|*:) ;; *) export MANPATH="$MANPATH:" ;; esac
+  case "${INFOPATH-}" in ''|*:) ;; *) export INFOPATH="$INFOPATH:" ;; esac
 
-  # Ruby
-  export PATH="$HOME/.local/share/gem/ruby/3.0.0/bin:$PATH"
-  export GEM_HOME="$USER_ENV_DIR/gems"
-  export PATH="$GEM_HOME/bin:$PATH"
-
-  # NLTK
-  export NLTK_DATA="$HOME/.cache/nltk"
-
-  #################################################################################ex#
+  ###################################################################################
   ### Remaining variables
   ###################################################################################
 
-  # Change the locale !
-  cur_locale=`locale -a | grep utf8  | grep "en_\(IE\|GB\|US\)" | head -n 1`
-  export LC_ALL=$cur_locale
-  export LANG=$cur_locale
+  # Locale: English UTF-8 (prefers en_GB, then en_IE, then en_US). Sets LANG only.
+  case "${LANG-}" in
+      en_*.[Uu][Tt][Ff]-8|en_*.[Uu][Tt][Ff]8) ;;
+      ,*)
+          _prof_locale=$(locale -a 2>/dev/null | grep -iE '^en_(GB|IE|US)\.utf-?8$' | sort | head -n 1)
+          if [ -n "$_prof_locale" ]; then export LANG="$_prof_locale"; fi
+          ;;
+  esac
+  if [ -z "${LC_ALL-}" ]; then unset LC_ALL; fi
 
   # Help APT to properly render the "search"
   export APT_PAGER='less -R'
 
   ###################################################################################
-  ### Toolkit
+  ### Toolkit (bash/zsh only; must stay near the end)
   ###################################################################################
   export SDKMAN_DIR="$HOME/.sdkman"
-  [[ -s "$HOME/.gvm/bin/gvm-init.sh" ]] && source "$HOME/.gvm/bin/gvm-init.sh"
-  [[ -s "$SDKMAN_DIR/bin/sdkman-init.sh" ]] && source "$SDKMAN_DIR/bin/sdkman-init.sh"
-
-
-  ###################################################################################
-  ### Kitty
-  ###################################################################################
-  if test -n "$KITTY_INSTALLATION_DIR"; then
-      # Define some kitty helper aliases
-      # alias ssh="kitty +kitten ssh"
-      alias icat="kitty +kitten icat"
-
-      # Set matplotlib backend to be compatible kitty
-      export MPLBACKEND='module://matplotlib-backend-kitty'
+  if [ -n "${BASH_VERSION-}${ZSH_VERSION-}" ] && [ -s "$SDKMAN_DIR/bin/sdkman-init.sh" ]; then
+      . "$SDKMAN_DIR/bin/sdkman-init.sh"
   fi
 
   ###################################################################################
-  ### Indicate that the profile is loaded
+  ### Cleanup, and mark the profile as loaded
   ###################################################################################
+  unset _prof_d _prof_cur _prof_locale _prof_rtvar
+  unset -f _prof_prepend
   export PROFILE_LOADED=True
 #+end_src
 
 * bash
 #+begin_src shell :results output replace :tangle ~/.bashrc
-  #!/bin/bash
+  # ~/.bashrc
 
   ########################################################################################
   #### Tramp emacs mandatory step
   ########################################################################################
-  case "$TERM" in
-      "dumb")
-          export PS1="> "
-          return
-          ;;
-  esac
+  if [[ "$TERM" == "dumb" ]]; then
+      PS1="> "
+      return
+  fi
 
-  ########################################################################################
-  #### Load profile for environment variables
-  ########################################################################################
   if [[ "$PROFILE_LOADED" != "True" ]]; then
       source ~/.profile
   fi
 
-  ########################################################################################
-  #### Native completion
-  ########################################################################################
-  . /etc/bash_completion
-  for bcfile in /etc/bash_completion.d/* ; do
-      . $bcfile
-  done
+  [[ $- == *i* ]] || return
 
   ########################################################################################
   #### Plugin management
   ########################################################################################
   BASH_PLUGIN_DIR="$HOME/.cache/bash"
-  if [ ! -d "$BASH_PLUGIN_DIR" ]; then
-      mkdir "$BASH_PLUGIN_DIR" -p
+  mkdir -p "$BASH_PLUGIN_DIR"
+  if [[ ! -r "$BASH_PLUGIN_DIR/gitstatus/gitstatus.plugin.sh" ]]; then
+      git clone --quiet --depth=1 https://github.com/romkatv/gitstatus.git "$BASH_PLUGIN_DIR/gitstatus"
   fi
+  [[ -r "$BASH_PLUGIN_DIR/gitstatus/gitstatus.plugin.sh" ]] &&
+      source "$BASH_PLUGIN_DIR/gitstatus/gitstatus.plugin.sh"
 
-  if [ ! -f "$BASH_PLUGIN_DIR/gitstatus/gitstatus.prompt.sh" ]; then
-      git clone --depth=1 https://github.com/romkatv/gitstatus.git "$BASH_PLUGIN_DIR/gitstatus"
-  fi
-  source $BASH_PLUGIN_DIR/gitstatus/gitstatus.plugin.sh
 
-  if [ ! -f "$BASH_PLUGIN_DIR/slurm_completion.sh" ]; then
-      wget https://raw.githubusercontent.com/SchedMD/slurm/master/contribs/slurm_completion_help/slurm_completion.sh -O "$BASH_PLUGIN_DIR/slurm_completion.sh"
+  if command -v sinfo >/dev/null 2>&1; then
+      slurm_comp="$BASH_PLUGIN_DIR/slurm_completion.sh"
+      if [[ ! -s "$slurm_comp" ]]; then
+          wget -q -O "$slurm_comp.tmp" \
+               https://raw.githubusercontent.com/SchedMD/slurm/master/contribs/slurm_completion_help/slurm_completion.sh &&
+              mv "$slurm_comp.tmp" "$slurm_comp" || rm -f "$slurm_comp.tmp"
+      fi
+      [[ -s "$slurm_comp" ]] && source "$slurm_comp"
+      unset slurm_comp
   fi
-  source "$BASH_PLUGIN_DIR/slurm_completion.sh"
 
   ########################################################################################
   #### Environment variables
   ########################################################################################
-  if [[ $(which emacs) = "" ]]; then
+  if command -v emacs >/dev/null 2>&1; then
       export EDITOR=vim
   else
       export EDITOR=emacs
@@ -182,19 +234,16 @@
   # Coloring some command
   alias mvn="mvn-color"
   alias grep='grep --color=auto'
-  alias fgrep='fgrep --color=auto'
+  alias fgrep='grep -F --color=auto'
 
   # Network
-  alias rsync="rsync --protect-args --exclude-from=$HOME/.rsyncignore"
+  [[ -r ~/.rsyncignore ]] && alias rsync="rsync --protect-args --exclude-from=$HOME/.rsyncignore"
+  alias yt-playlist='yt-dlp -o "%(playlist)s/%(playlist_index)s - %(title)s.%(ext)s"'
 
   # Cluster aliases
   alias msinfo='sinfo -o "%25N %.3a %.9P %10c  %10m  %25f  %20G %10l %50E"'
   alias msqueue='squeue -o "%.8i %.9P %.20j %.8u %.8T %.10M %.12l %.8C %.15b %.15R"'
   alias check_queue="msqueue | sed 's/[ \t]\+/ /g' | cut -d' ' -f5,6,10 | sed 's/:.*//g' | sort | uniq -c | grep -v 'USER STATE' | sed 's/^[ ]*//g' | sort -h"
-
-  # Docker cleaning aliases
-  alias clean_exited_cont='docker ps -a | grep Exited | cut -d " " -f 1 | xargs docker rm'
-  alias clean_bulk_images='docker images | grep "<none>" | sed "s/   */:/g" | cut -d ":" -f 3 | xargs docker rmi'
 
   # Helper aliases
   alias conda=micromamba
@@ -202,8 +251,8 @@
   alias mquota="python ~/environment/local/bin/mquota" # NOTE: needed because boole python's version is 2.7...
 
   # Docker cleaning aliases
-  alias clean_exited_cont='docker ps -a | grep Exited | cut -d " " -f 1 | xargs docker rm'
-  alias clean_bulk_images='docker images | grep "<none>" | sed "s/   */:/g" | cut -d ":" -f 3 | xargs docker rmi'
+  alias clean_exited_cont='docker container prune'
+  alias clean_bulk_images='docker image prune'
 
   ########################################################################################
   #### Prompt
@@ -214,21 +263,19 @@
   RED='\[\e[0;31m\]'
   BBLUE='\[\e[1;34m\]'
   BLUE='\[\e[0;34m\]'
-  YELLOW='\[\e[0;033m\]'
+  YELLOW='\[\e[0;33m\]'
   NORMAL='\[\e[00m\]'
   TIME=$(date +%H:%M)
 
   # Determine active Python virtualenv details.
-  function set_virtualenv () {
-    if test -z "$VIRTUAL_ENV" ; then
-      if test -z "$CONDA_DEFAULT_ENV"; then
-        PYTHON_VIRTUALENV=""
+  set_virtualenv() {
+      if [[ -n "$VIRTUAL_ENV" ]]; then
+          PYTHON_VIRTUALENV="[${GREEN}${VIRTUAL_ENV##*/}${NORMAL}] "
+      elif [[ -n "$CONDA_DEFAULT_ENV" ]]; then
+          PYTHON_VIRTUALENV="[${GREEN}${CONDA_DEFAULT_ENV}${NORMAL}] "
       else
-        PYTHON_VIRTUALENV="[${BGREEN}$CONDA_DEFAULT_ENV${NORMAL}] "
+          PYTHON_VIRTUALENV=""
       fi
-    else
-        PYTHON_VIRTUALENV="[${BGREEN}`basename \"$CONDA_DEFAULT_ENV\"`${NORMAL}] "
-    fi
   }
 
   # Sets GITSTATUS_PROMPT to reflect the state of the current git repository.
@@ -248,93 +295,99 @@
   #      +42  42 staged changes
   #      !42  42 unstaged changes
   #      ?42  42 untracked files
-  function gitstatus_prompt_update() {
-    GITSTATUS_PROMPT=""
 
-    gitstatus_query "$@"                  || return 1  # error
-    [[ "$VCS_STATUS_RESULT" == ok-sync ]] || return 0  # not a git repo
+  gitstatus_prompt_update() {
+      GITSTATUS_PROMPT=""
+      declare -F gitstatus_query >/dev/null || return 0   # plugin not loaded
 
-    local      reset=$NORMAL
-    local      clean=$BGREEN
-    local  untracked=$BBLUE
-    local   modified=$YELLOW
-    local conflicted=$RED
+      gitstatus_query "$@"                  || return 1  # error
+      [[ "$VCS_STATUS_RESULT" == ok-sync ]] || return 0  # not a git repo
 
-    local p
+      local      reset=$NORMAL
+      local      clean=$BGREEN
+      local  untracked=$BBLUE
+      local   modified=$YELLOW
+      local conflicted=$RED
 
-    local where  # branch name, tag or commit
-    if [[ -n "$VCS_STATUS_LOCAL_BRANCH" ]]; then
-      where="$VCS_STATUS_LOCAL_BRANCH"
-    elif [[ -n "$VCS_STATUS_TAG" ]]; then
-      p+="${reset}#"
-      where="$VCS_STATUS_TAG"
-    else
-      p+="${reset}@"
-      where="${VCS_STATUS_COMMIT:0:8}"
-    fi
+      local p
 
-    (( ${#where} > 32 )) && where="${where:0:12}…${where: -12}"  # truncate long branch names and tags
-    p+="${clean}${where}"
+      local where  # branch name, tag or commit
+      if [[ -n "$VCS_STATUS_LOCAL_BRANCH" ]]; then
+          where="$VCS_STATUS_LOCAL_BRANCH"
+      elif [[ -n "$VCS_STATUS_TAG" ]]; then
+          p+="${reset}#"
+          where="$VCS_STATUS_TAG"
+      else
+          p+="${reset}@"
+          where="${VCS_STATUS_COMMIT:0:8}"
+      fi
 
-    # ⇣42 if behind the remote.
-    (( VCS_STATUS_COMMITS_BEHIND )) && p+=" ${clean}⇣${VCS_STATUS_COMMITS_BEHIND}"
-    # ⇡42 if ahead of the remote; no leading space if also behind the remote: ⇣42⇡42.
-    (( VCS_STATUS_COMMITS_AHEAD && !VCS_STATUS_COMMITS_BEHIND )) && p+=" "
-    (( VCS_STATUS_COMMITS_AHEAD  )) && p+="${clean}⇡${VCS_STATUS_COMMITS_AHEAD}"
-    # ⇠42 if behind the push remote.
-    (( VCS_STATUS_PUSH_COMMITS_BEHIND )) && p+=" ${clean}⇠${VCS_STATUS_PUSH_COMMITS_BEHIND}"
-    (( VCS_STATUS_PUSH_COMMITS_AHEAD && !VCS_STATUS_PUSH_COMMITS_BEHIND )) && p+=" "
-    # ⇢42 if ahead of the push remote; no leading space if also behind: ⇠42⇢42.
-    (( VCS_STATUS_PUSH_COMMITS_AHEAD  )) && p+="${clean}⇢${VCS_STATUS_PUSH_COMMITS_AHEAD}"
-    # *42 if have stashes.
-    (( VCS_STATUS_STASHES        )) && p+=" ${clean}*${VCS_STATUS_STASHES}"
-    # 'merge' if the repo is in an unusual state.
-    [[ -n "$VCS_STATUS_ACTION"   ]] && p+=" ${conflicted}${VCS_STATUS_ACTION}"
-    # ~42 if have merge conflicts.
-    (( VCS_STATUS_NUM_CONFLICTED )) && p+=" ${conflicted}~${VCS_STATUS_NUM_CONFLICTED}"
-    # +42 if have staged changes.
-    (( VCS_STATUS_NUM_STAGED     )) && p+=" ${modified}+${VCS_STATUS_NUM_STAGED}"
-    # !42 if have unstaged changes.
-    (( VCS_STATUS_NUM_UNSTAGED   )) && p+=" ${modified}!${VCS_STATUS_NUM_UNSTAGED}"
-    # ?42 if have untracked files. It's really a question mark, your font isn't broken.
-    (( VCS_STATUS_NUM_UNTRACKED  )) && p+=" ${untracked}?${VCS_STATUS_NUM_UNTRACKED}"
+      (( ${#where} > 32 )) && where="${where:0:12}…${where: -12}"  # truncate long branch names and tags
+      p+="${clean}${where}"
 
-    GITSTATUS_PROMPT="${BLUE}[${p}${BLUE}]${reset}"
+      # ⇣42 if behind the remote.
+      (( VCS_STATUS_COMMITS_BEHIND )) && p+=" ${clean}⇣${VCS_STATUS_COMMITS_BEHIND}"
+      # ⇡42 if ahead of the remote; no leading space if also behind the remote: ⇣42⇡42.
+      (( VCS_STATUS_COMMITS_AHEAD && !VCS_STATUS_COMMITS_BEHIND )) && p+=" "
+      (( VCS_STATUS_COMMITS_AHEAD  )) && p+="${clean}⇡${VCS_STATUS_COMMITS_AHEAD}"
+      # ⇠42 if behind the push remote.
+      (( VCS_STATUS_PUSH_COMMITS_BEHIND )) && p+=" ${clean}⇠${VCS_STATUS_PUSH_COMMITS_BEHIND}"
+      (( VCS_STATUS_PUSH_COMMITS_AHEAD && !VCS_STATUS_PUSH_COMMITS_BEHIND )) && p+=" "
+      # ⇢42 if ahead of the push remote; no leading space if also behind: ⇠42⇢42.
+      (( VCS_STATUS_PUSH_COMMITS_AHEAD  )) && p+="${clean}⇢${VCS_STATUS_PUSH_COMMITS_AHEAD}"
+      # *42 if have stashes.
+      (( VCS_STATUS_STASHES        )) && p+=" ${clean}*${VCS_STATUS_STASHES}"
+      # 'merge' if the repo is in an unusual state.
+      [[ -n "$VCS_STATUS_ACTION"   ]] && p+=" ${conflicted}${VCS_STATUS_ACTION}"
+      # ~42 if have merge conflicts.
+      (( VCS_STATUS_NUM_CONFLICTED )) && p+=" ${conflicted}~${VCS_STATUS_NUM_CONFLICTED}"
+      # +42 if have staged changes.
+      (( VCS_STATUS_NUM_STAGED     )) && p+=" ${modified}+${VCS_STATUS_NUM_STAGED}"
+      # !42 if have unstaged changes.
+      (( VCS_STATUS_NUM_UNSTAGED   )) && p+=" ${modified}!${VCS_STATUS_NUM_UNSTAGED}"
+      # ?42 if have untracked files. It's really a question mark, your font isn't broken.
+      (( VCS_STATUS_NUM_UNTRACKED  )) && p+=" ${untracked}?${VCS_STATUS_NUM_UNTRACKED}"
+
+      GITSTATUS_PROMPT="${BLUE}[${p}${BLUE}]${reset}"
   }
 
   # Return colorized based status of the return value of the previous command.
   function set_status () {
-    if test $1 -eq 0 ; then
-        EXEC_STATUS=""
-    else
-        EXEC_STATUS="${RED}X${NORMAL} "
-    fi
+      if test $1 -eq 0 ; then
+          EXEC_STATUS=""
+      else
+          EXEC_STATUS="${RED}X${NORMAL} "
+      fi
   }
 
   # Set the full bash prompt.
-  function set_bash_prompt () {
-    # Determine if something has failed and if so indicates it (EXEC_STATUS)
-    set_status $?
+  set_bash_prompt() {
+      local last_status=$?   # must be read first
 
-    # Set python environment information (PYTHON_VIRTUALENV)
-    set_virtualenv
+      if (( last_status == 0 )); then
+          EXEC_STATUS=""
+      else
+          EXEC_STATUS="${RED}X${NORMAL} "
+      fi
 
-    # Set the git part (GITSTATUS_PROMPT)
-    gitstatus_prompt_update
+      set_virtualenv
+      gitstatus_prompt_update
 
-    # And now, build the prompt
-    PS1="${EXEC_STATUS}${PYTHON_VIRTUALENV}"
-    if [ -n "$SSH_CLIENT" ] || [ -n "$SSH_TTY" ]; then
-        PS1+="${BGREEN}[\A] ${NORMAL}\u:${BLUE}\h@${RED}\w"
-    else
-        PS1+="${BGREEN}[\A] ${NORMAL}\u@${RED}\w"
-    fi
-    PS1+="${GITSTATUS_PROMPT:+ $GITSTATUS_PROMPT}"
-    PS1+="${BLUE}:${NORMAL} "
+      PS1="${EXEC_STATUS}${PYTHON_VIRTUALENV}${GREEN}[\A] ${NORMAL}\u"
+      if [[ -n "$SSH_CLIENT" || -n "$SSH_TTY" ]]; then
+          PS1+=":${BLUE}\h"
+      fi
+      PS1+="@${RED}\w"
+      PS1+="${GITSTATUS_PROMPT:+ $GITSTATUS_PROMPT}"
+      PS1+="${BLUE}:${NORMAL} "
   }
 
+
+
   # Start gitstatusd in the background.
-  gitstatus_stop && gitstatus_start -s -1 -u -1 -c -1 -d -1
+  if declare -F gitstatus_start >/dev/null; then
+      gitstatus_stop && gitstatus_start -s -1 -u -1 -c -1 -d -1
+  fi
 
   # Define the prompt command
   PROMPT_COMMAND=set_bash_prompt
@@ -343,25 +396,18 @@
   ########################################################################################
   #### Integrate dirstack
   ########################################################################################
-  pushd()
-  {
-    if [ $# -eq 0 ]; then
-      DIR="${HOME}"
-    else
-      DIR="$1"
-    fi
 
-    builtin pushd "${DIR}" > /dev/null
+  pushd() {
+      if (( $# == 0 )); then
+          set -- "$HOME"
+      elif [[ "$1" == "-" ]]; then
+          set -- "$OLDPWD"
+      fi
+      builtin pushd "$@" >/dev/null
   }
 
-  pushd_builtin()
-  {
-    builtin pushd > /dev/null
-  }
-
-  popd()
-  {
-    builtin popd > /dev/null
+  popd() {
+      builtin popd "$@" >/dev/null
   }
 
   alias cd='pushd'
@@ -371,9 +417,13 @@
   ########################################################################################
   #### History
   ########################################################################################
-  export HISTCONTROL=erasedups:ignorespace
-  export HISTIGNORE="cd:ls:[bf]g:clear"
-  if [[ "$(set -o | grep 'emacs\|\bvi\b' | cut -f2 | tr '\n' ':')" != 'off:off:' ]]; then
+
+  HISTCONTROL=erasedups:ignorespace
+  HISTIGNORE="cd:ls:[bf]g:clear"
+  HISTSIZE=100000
+  HISTFILESIZE=200000
+  shopt -s histappend
+  if [[ -o emacs || -o vi ]]; then
       bind '"\M-w"':"\"\C-k\C-ahistory | grep '^ *[0-9]* *\C-e.'\C-m\""
       bind '"\e[A"':history-search-backward
       bind '"\e[B"':history-search-forward
@@ -382,8 +432,12 @@
   ########################################################################################
   #### Completion
   ########################################################################################
-  if [ -f /etc/bash_completion ]; then
-      . /etc/bash_completion
+  if ! shopt -oq posix; then
+      if [[ -r /usr/share/bash-completion/bash_completion ]]; then
+          source /usr/share/bash-completion/bash_completion
+      elif [[ -r /etc/bash_completion ]]; then
+          source /etc/bash_completion
+      fi
   fi
 
   ########################################################################################
@@ -399,7 +453,7 @@
   # !! Contents within this block are managed by 'mamba init' !!
   export MAMBA_EXE="$HOME/environment/local/bin/micromamba";
   export MAMBA_ROOT_PREFIX="$HOME/environment/local/micromamba";
-  __mamba_setup="$("$MAMBA_EXE" shell hook --shell zsh --prefix "$MAMBA_ROOT_PREFIX" 2> /dev/null)"
+  __mamba_setup="$("$MAMBA_EXE" shell hook --shell bash --prefix "$MAMBA_ROOT_PREFIX" 2> /dev/null)"
   if [ $? -eq 0 ]; then
       eval "$__mamba_setup"
   else
@@ -413,7 +467,7 @@
   # <<< mamba initialize <<<
 
   # Project specific environment
-  [[ -f ~/environment/local/bin/direnv ]] && eval "$(direnv hook bash)"
+  command -v direnv >/dev/null 2>&1 && eval "$(direnv hook bash)"
 #+end_src
 
 * zsh
@@ -430,8 +484,7 @@
       unsetopt zle
       unsetopt prompt_cr
       unsetopt prompt_subst
-      unfunction precmd
-      unfunction preexec
+      unfunction precmd preexec 2>/dev/null
       PS1='$ '
       return
   fi
@@ -439,7 +492,7 @@
   ########################################################################################
   #### Basics
   ########################################################################################
-  if ! type "emacs" > /dev/null; then
+  if (( ! $+commands[emacs] )); then
       export EDITOR=vim
   else
       export EDITOR=emacs
@@ -490,19 +543,22 @@
       vterm_set_directory() {
           vterm_cmd update-pwd "$PWD/"
       }
+      autoload -Uz add-zsh-hook
+      add-zsh-hook chpwd vterm_set_directory
 
       alias clear='vterm_printf "51;Evterm-clear-scrollback";tput clear'
 
       if [[ -n ${EMACS_VTERM_PATH} ]] && \
-             [[ -f ${EMACS_VTERM_PATH}/etc/emacs-vterm-bash.sh ]]
+             [[ -f ${EMACS_VTERM_PATH}/etc/emacs-vterm-zsh.sh ]]
       then
-          source ${EMACS_VTERM_PATH}/etc/emacs-vterm-bash.sh
+          source ${EMACS_VTERM_PATH}/etc/emacs-vterm-zsh.sh
       fi
 
-      # To customize prompt, run `p10k configure` or edit ~/.p10k.zsh.
+      # Prompt config. `p10k configure` writes ~/.config/zsh/emacs_p10k.zsh : move it here afterwards.
       [[ ! -f ~/.config/zsh/emacs_p10k.zsh ]] || source ~/.config/zsh/emacs_p10k.zsh
   else
-      # To customize prompt, run `p10k configure` or edit ~/.p10k.zsh.
+
+      # Prompt config. `p10k configure` writes ~/.config/zsh/default_p10k.zsh : move it here afterwards.
       [[ ! -f ~/.config/zsh/default_p10k.zsh ]] || source ~/.config/zsh/default_p10k.zsh
   fi
 
@@ -510,6 +566,8 @@
   #### Load some plugins (unsorted)
   ########################################################################################
   # Marlonrichert
+  znap clone zsh-users/zsh-completions
+  fpath=( ~[zsh-users/zsh-completions]/src $fpath )
   znap source marlonrichert/zsh-autocomplete
   znap source marlonrichert/zsh-edit
   znap source marlonrichert/zsh-hist
@@ -518,28 +576,30 @@
   znap source sorin-ionescu/prezto modules/{environment,history}
 
   # Oh-my-zsh
-  znap source ohmyzsh/ohmyzsh lib/{git,history,theme-and-appearance}
+  znap source ohmyzsh/ohmyzsh lib/{git,theme-and-appearance}
   znap source ohmyzsh/ohmyzsh plugins/{colored-man-pages,colorize}
   znap source ohmyzsh/ohmyzsh plugins/{docker-compose,python}
 
   ZSH_AUTOSUGGEST_STRATEGY=( history )
   znap source zsh-users/zsh-autosuggestions
 
-  ZSH_HIGHLIGHT_HIGHLIGHTERS=( main brackets )
-  znap source zsh-users/zsh-syntax-highlighting
-
   ##
   # Cache the output of slow commands with `znap eval`.
   #
-  znap eval   trapd00r/LS_COLORS "$( whence -a dircolors gdircolors ) -b LS_COLORS"
+  znap eval   trapd00r/LS_COLORS "${commands[dircolors]:-$commands[gdircolors]} -b LS_COLORS"
   znap source marlonrichert/zcolors
   znap eval   marlonrichert/zcolors "zcolors ${(q)LS_COLORS}"
+
+  # Keep last among plugins (after all widgets/keybindings)
+  ZSH_HIGHLIGHT_HIGHLIGHTERS=( main brackets )
+  znap source zsh-users/zsh-syntax-highlighting
 
   ########################################################################################
   #### Redefine some keys
   ########################################################################################
-  bindkey              '^I'         menu-complete
-  bindkey "$terminfo[kcbt]" reverse-menu-complete
+
+  bindkey '\t' menu-select "$terminfo[kcbt]" menu-select
+  bindkey -M menuselect '\t' menu-complete "$terminfo[kcbt]" reverse-menu-complete
   bindkey '^[q' push-line-or-edit
   bindkey -r '^Q' '^[Q'
 
@@ -548,32 +608,36 @@
   ########################################################################################
   # Configure command history
   HISTFILE="$HOME/.zsh_history"
-  HISTSIZE=80000000
-  SAVEHIST=$HISTSIZE
+  HISTSIZE=1200000
+  SAVEHIST=1000000
 
-  setopt histreduceblanks      # Remove useless blanks when commands i added to the history
-  setopt histignorespace       # Don't save commands starting with a space in the history
-  setopt histignorealldups     # Ignore duplicates in the history
-  setopt autocd                # Switching directories for lazy people
-  setopt autopushd             # When CD, add the directory to the directory stack
-  setopt pushdminus            # Provide a more intuitive way of popping the directory stack
-  setopt pushdsilent           # Avoid printing the directory stack everytime
-  setopt pushdtohome           # When the directory stack is empty, go to home
-  setopt pushdignoredups       # Discard duplicate when adding a directory to the directory stack
-  setopt nohup                 # Don't kill background jobs when I logout
-  setopt extendedglob          # See: http://zsh.sourceforge.net/Intro/intro_2.html
-  setopt globdots              # Do not require a leading '.' in a filename to be matched explicitly
-  setopt shwordsplit           # Causes field splitting to be performed on unquoted parameter expansions
-  setopt automenu              # Automatically use menu completion after the second consecutive request for completion
-  setopt cdablevars            # if argument of cd is not a directory, ty to expand by preceding by a '~'
-  setopt listpacked            # compact list of completions by making list of different sizes
-  setopt nolisttypes           # Don't show types in completion lists
-  setopt alwaystoend           # When completion, always move the cursor to end of the word
-  setopt correct               # Try to correct the spelling of commands
-  setopt no_nomatch            # https://github.com/robbyrussell/oh-my-zsh/issues/449
-  setopt no_rmstarsilent       # Disable annoying confirm
+  # --- History (prezto's history module also sets some of these; kept for clarity)
+  setopt hist_reduce_blanks     # strip extra spaces before saving a command
+  setopt hist_ignore_space      # a command starting with a space is not saved
+  setopt hist_ignore_all_dups   # a repeated command replaces its older copy
 
-  znap install zsh-users/zsh-completions
+  # --- Directories
+  setopt auto_cd                # typing a directory name cds into it
+  setopt auto_pushd             # cd pushes the previous directory onto the stack
+  setopt pushd_ignore_dups      # no duplicates on the stack
+  setopt pushd_minus            # cd -1 = previous dir, cd -2 = the one before, ...
+  setopt pushd_silent           # don't print the stack after each pushd/popd
+  setopt pushd_to_home          # pushd with no argument goes to $HOME
+  setopt cdable_vars            # cd foo tries ~foo (named dirs) if ./foo doesn't exist
+
+  # --- Globbing
+  setopt extended_glob          # extra patterns: ^, ~, #, (#i) ...
+  setopt no_nomatch             # unmatched globs are passed as-is (bash-like)
+
+  # --- Completion
+  setopt list_packed            # more compact completion lists
+  setopt no_list_types          # no trailing / * @ markers in lists
+  setopt always_to_end          # cursor goes to end of word after completing
+  _comp_options+=(globdots)     # show hidden files in completion (without changing *)
+
+  # --- Misc
+  setopt correct                # offer spelling fixes for mistyped commands
+  setopt no_hup                 # don't kill background jobs when the shell exits
 
   ########################################################################################
   #### Aliases / Helpers
@@ -586,7 +650,7 @@
   alias vi='vim'
   alias watch='watch -x ' # NOTE: this is needed to expand aliases properly
   alias open=xdg-open
-  alias clear='/usr/bin/clear'
+  [[ "$INSIDE_EMACS" == 'vterm' ]] || alias clear='/usr/bin/clear'
 
   # Conda environment aliases
   alias spiny="conda run -n spiny spiny"
@@ -596,10 +660,11 @@
   # Coloring some command
   alias mvn="mvn-color"
   alias grep='grep --color=auto'
-  alias fgrep='fgrep --color=auto'
+  alias fgrep='grep -F --color=auto'
 
   # Network
-  alias rsync="rsync --protect-args --exclude-from=$HOME/.rsyncignore"
+  [[ -f $HOME/.rsyncignore]] && alias rsync="rsync --protect-args --exclude-from=$HOME/.rsyncignore"
+  alias yt-playlist='yt-dlp -o "%(playlist)s/%(playlist_index)s - %(title)s.%(ext)s"'
 
   # Cluster aliases
   alias msinfo='sinfo -o "%25N %.3a %.9P %10c  %10m  %25f  %20G %10l %50E"'
@@ -607,46 +672,40 @@
   alias check_queue="msqueue | sed 's/[ \t]\+/ /g' | cut -d' ' -f5,6,10 | sed 's/:.*//g' | sort | uniq -c | grep -v 'USER STATE' | sed 's/^[ ]*//g' | sort -h"
 
   # Docker cleaning aliases
-  alias clean_exited_cont='docker ps -a | grep Exited | cut -d " " -f 1 | xargs docker rm'
-  alias clean_bulk_images='docker images | grep "<none>" | sed "s/   */:/g" | cut -d ":" -f 3 | xargs docker rmi'
+  alias clean_exited_cont='docker container prune'
+  alias clean_bulk_images='docker image prune'
 
   ########################################################################################
   #### Environment tools
   ########################################################################################
 
   # Lazy load `sdkman`
-  export SDKMAN_DIR="$HOME/.sdkman"
-  znap function _sdk sdk 'source ~/.sdkman/bin/sdkman-init.sh'
-  compdef _sdk sdk
+  if [[ -r ~/.sdkman/bin/sdkman-init.sh ]]; then
+      export SDKMAN_DIR="$HOME/.sdkman"
+      znap function sdk 'source ~/.sdkman/bin/sdkman-init.sh'
+  fi
 
   # Loading conda completion
   znap install conda-incubator/conda-zsh-completion
 
   # >>> mamba initialize >>>
-  # !! Contents within this block are managed by 'mamba init' !!
-  export MAMBA_EXE="$HOME/environment/local/bin/micromamba";
-  export MAMBA_ROOT_PREFIX="$HOME/environment/local/micromamba";
-  __mamba_setup="$("$MAMBA_EXE" shell hook --shell zsh --prefix "$MAMBA_ROOT_PREFIX" 2> /dev/null)"
-  if [ $? -eq 0 ]; then
-      eval "$__mamba_setup"
+  # micromamba (hand-managed; do not run `micromamba shell init`, it would add a new block)
+  export MAMBA_EXE="$HOME/environment/local/bin/micromamba"
+  export MAMBA_ROOT_PREFIX="$HOME/environment/local/micromamba"
+  if [[ -x $MAMBA_EXE ]]; then
+      # Cached: regenerate after upgrading micromamba
+      znap eval micromamba "$MAMBA_EXE shell hook --shell zsh --prefix $MAMBA_ROOT_PREFIX"
+  elif [[ -f $MAMBA_ROOT_PREFIX/etc/profile.d/micromamba.sh ]]; then
+      source $MAMBA_ROOT_PREFIX/etc/profile.d/micromamba.sh
   else
-      if [ -f "$HOME/environment/local/micromamba/etc/profile.d/micromamba.sh" ]; then
-          . "$HOME/environment/local/micromamba/etc/profile.d/micromamba.sh"
-      else
-          export  PATH="$HOME/environment/local/micromamba/bin:$PATH"  # extra space after export prevents interference from conda init
-      fi
+      path=( $MAMBA_ROOT_PREFIX/bin $path )
   fi
-  unset __mamba_setup
   # <<< mamba initialize <<<
 
 
   # Project specific environment
-  [[ -f ~/environment/local/bin/direnv ]] && znap source ohmyzsh/ohmyzsh plugins/direnv
+  (( $+commands[direnv] )) && znap source ohmyzsh/ohmyzsh plugins/direnv
 
-  ########################################################################################
-  #### Terminal
-  ########################################################################################
-  export TERM="xterm-256color"
 #+end_src
 
 ** P10K
