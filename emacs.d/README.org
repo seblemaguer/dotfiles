@@ -662,12 +662,12 @@ This choice has been made due its the simplicity and its recursive nature.
     :config
     (bufler-define-column "AS" (:face bufler-path :max-width nil)
       (ignore depth)
-      (let* ((buffer-file-name (buffer-file-name buffer)))
+      (with-current-buffer buffer
         (if (and buffer-file-name
-                 (not (and buffer-file-name auto-save-visited-file-name))
-                 (file-newer-than-file-p
-                  (or buffer-auto-save-file-name (make-auto-save-file-name))
-                  buffer-file-name))
+                 (not auto-save-visited-file-name)
+                 buffer-auto-save-file-name
+                 (file-newer-than-file-p buffer-auto-save-file-name
+                                         buffer-file-name))
             "*"
           ""))))
 #+end_src
@@ -2499,8 +2499,7 @@ I am also using =pdf-view-restore= to keep track of where I was before closing e
                                                (strike-out  (color . "red"))
                                                (underline   (color . "blue"))))
     :config
-    ;; Install what need to be installed !
-    (pdf-tools-install t t t)
+    (pdf-tools-install-noverify)
 
     ;; open pdfs scaled to fit page
     (setq-default pdf-view-display-size 'fit-page)
