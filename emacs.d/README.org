@@ -333,6 +333,22 @@ The specification respects the following syntax:
             (,use-package-tags-default-host . ("CORE" "ORG" "!USER" "!DESKTOP")))))
 #+end_src
 
+*** DONE Reliance on execs
+CLOSED: [2026-12-15 Tue 10:40]
+Some tools rely on some executables and assume a given environment.
+Therefore, I use =exec-path-from-shell= to ensure that the PATH is properly setup to have access to all the tools.
+
+#+begin_src emacs-lisp
+  (use-package exec-path-from-shell
+    :ensure (:wait t)
+    :tags SYSTEM CORE
+    :demand t
+    :config
+    (setq exec-path-from-shell-arguments '("-l"))
+    (when (or (daemonp) (memq window-system '(mac ns x pgtk)))
+      (exec-path-from-shell-initialize)))
+#+end_src
+
 *** DONE Hydra
 CLOSED: [2021-01-03 Sun 11:01]
 :PROPERTIES:
@@ -7605,14 +7621,6 @@ I use =exec-path-from-shell= to force to run a command using the shell environme
 I also rely on =envrc= to load ~direnv~ configurations.
 
 #+begin_src emacs-lisp
-  (use-package exec-path-from-shell
-    :tags SYSTEM
-    :demand t
-    :config
-    (setq exec-path-from-shell-arguments '("-l"))
-    (when (or (daemonp) (memq window-system '(mac ns x pgtk)))
-      (exec-path-from-shell-initialize)))
-
   (when (executable-find "dtach")
     (use-package detached
       ;; NOTE: the original repo is a pain to access with ssh, using the emacsmirror
