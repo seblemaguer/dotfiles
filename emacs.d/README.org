@@ -3692,7 +3692,9 @@ This part contains sanitizing helpers before saving the files.
 For now it consists of simply removing any trailing whitespace.
 
 #+BEGIN_SRC emacs-lisp
-(add-hook 'before-save-hook 'delete-trailing-whitespace)
+  (use-package ws-butler
+    :tags CORE IDE
+    :hook ((prog-mode text-mode conf-mode) . ws-butler-mode))
 #+END_SRC
 
 * DONE Documentation [100%]
